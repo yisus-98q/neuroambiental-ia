@@ -31,6 +31,13 @@ PENETRATION_TOL_M = 1e-6
 ENERGY_TOL_REL = 1e-6
 BISECTION_ITERS = 40
 MAX_IMPACTS_PER_INSTANT = 50
+# Criterio de ESTANCAMIENTO (numérico, declarado en el informe): en el fondo de una depresión en V del DEM con paredes
+# más inclinadas que el ángulo de fricción, la masa puntual oscila con amplitud cada vez menor sin cumplir nunca la
+# condición de parada (físicamente quedaría apoyada en ambas paredes). Si en STAGNATION_WINDOW_S el bloque, rodando,
+# no se aleja más de STAGNATION_DIST_M ni supera STAGNATION_VMAX_M_S, se detiene con motivo «detenido_en_depresion».
+STAGNATION_WINDOW_S = 2.0
+STAGNATION_DIST_M = 0.5
+STAGNATION_VMAX_M_S = 2.0
 
 
 @dataclass(frozen=True)
@@ -150,7 +157,17 @@ def simulate(surf: Surface, x0: float, y0: float, cfg: EngineConfig, v0=(0.0, 0.
     same_instant = 0
     reason = "tiempo_maximo"
     dt = cfg.dt
+    chk_t, chk_x, chk_y, chk_z, win_v, win_d = 0.0, px, py, pz, 0.0, 0.0
     while t < cfg.t_max:
+        if t - chk_t >= STAGNATION_WINDOW_S:
+            if mode == "contacto" and win_d < STAGNATION_DIST_M and win_v < STAGNATION_VMAX_M_S:
+                vx = vy = vz = 0.0
+                reason = "detenido_en_depresion"
+                break
+            chk_t, chk_x, chk_y, chk_z, win_v, win_d = t, px, py, pz, 0.0, 0.0
+        sp_now = math.sqrt(vx * vx + vy * vy + vz * vz)
+        win_v = max(win_v, sp_now)
+        win_d = max(win_d, math.sqrt((px - chk_x) ** 2 + (py - chk_y) ** 2 + (pz - chk_z) ** 2))
         tr.steps += 1
         if check_cancel and tr.steps % 2000 == 0:
             check_cancel()

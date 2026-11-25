@@ -21,6 +21,7 @@ Lo que aquí figura como implementado es exactamente lo que declara el código; 
 | NEURO PREDICTION ENGINE | parcial | 2/4 |
 | NEUROVOICE IA | parcial | 6/9 |
 | SCIENTIFIC VALIDATION ENGINE | parcial | 5/7 |
+| NEURO 3D SIMULATOR | operativo | 7/7 |
 
 ## NEURODATA ENGINE (NEURODATA ENGINE)
 
@@ -473,3 +474,33 @@ Experimentos con criterios fijados de antemano, evaluaciones con separación geo
 - «Validado condicional» vale solo para la configuración evaluada (grupo, variables, modelo), el área de prueba y el inventario usados; no autoriza decisiones sin revisión experta.
 - Hoy no existe ninguna región de prueba independiente evaluada: ningún experimento puede estar validado.
 - No versiona aún los datasets ni se vincula a los artefactos .joblib de NEURAL TRAINING.
+
+## NEURO 3D SIMULATOR (Simulador territorial 3D (caída de rocas))
+
+Reconstrucción 3D del terreno real (vóxel y científica) y escenarios hipotéticos de caída de rocas (modelo de masa concentrada) con trazabilidad científica.
+
+- **Estado:** operativo · **versión** 1.0.0 · **API:** `/api/simulator`
+- **Datos que usa:** DEM Copernicus GLO-30 (NEURODATA) · OpenStreetMap (Overpass, por recorte) · ESA WorldCover 2021 (por recorte) · Parámetros físicos con unidades y fuente
+- **Resultados que produce:** escena 3D navegable · trayectorias · zonas alcanzadas y de acumulación · exposición geométrica · informe por simulación · escenario en NEURO PREDICTION (simulación)
+- **Depende de:** neurodata, neuro3d, terrain
+
+**Implementado:**
+
+- Escena 3D del DEM real en modo vóxel (InstancedMesh) y científico (superficie y curvas de nivel), mismas coordenadas físicas; selección de punto sobre el terreno
+- Ventana física del DEM a resolución completa; pendiente, orientación, rugosidad (TRI) y curvatura; validación del DEM (CRS, resolución, faltantes, procedencia)
+- Viviendas, vías y muros (OpenStreetMap, ODbL) y cobertura arbórea (ESA WorldCover, CC BY 4.0) por recorte, con procedencia; SIN efecto físico
+- Motor de masa concentrada (lumped mass) en SI: vuelo exacto, contacto por bisección, restitución normal, fricción de Coulomb y rodadura; balance de energía
+- Trayectorias con dispersión reproducible (semilla), envolvente de alcance a la resolución del DEM, acumulación y exposición geométrica
+- Escenarios A–D con parámetros constantes declarados; barreras hipotéticas como ESCENARIO DE DISEÑO NO VALIDADO
+- Informe Markdown/JSON por simulación con datos, parámetros, supuestos, resultados, incertidumbre y estado científico
+
+**Pendiente:**
+
+- Nada declarado.
+
+**Limitaciones:**
+
+- Con el DEM disponible (≈30 m) toda simulación será un ESCENARIO NO CALIBRADO: los estudios de caída de rocas usan DEM de 1–5 m.
+- No hay datos locales de calibración (coeficientes de restitución y fricción) ni trayectorias observadas.
+- El motor no predice cuándo ni si se desprenderá una roca: calcula consecuencias de un desprendimiento supuesto.
+- Masa concentrada: sin rotación, forma en el contacto ni fragmentación; los obstáculos no intervienen en la física.

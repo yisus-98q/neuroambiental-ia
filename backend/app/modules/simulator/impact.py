@@ -125,7 +125,7 @@ def analyze(surf: Surface, trs: list[rockfall.Trajectory], g: float) -> dict:
             d["v"].append(v)
             d["e"].append(0.5 * tr.mass_kg * v * v / 1000)
             d["h"] = max(d["h"], h)
-        if tr.end_reason == "detenido" and surf.inside(tr.x[-1], tr.y[-1]):
+        if tr.end_reason in ("detenido", "detenido_en_depresion") and surf.inside(tr.x[-1], tr.y[-1]):
             stops[surf.cell_of(tr.x[-1], tr.y[-1])] += 1
     cells = []
     for (i, j), d in per_cell.items():

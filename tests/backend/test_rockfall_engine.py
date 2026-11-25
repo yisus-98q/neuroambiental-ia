@@ -187,3 +187,17 @@ def test_literature_preset_is_experimental_never_calibrated():
 def test_mass_from_shape_density_and_dimensions():
     v = P.values({"forma": {"valor": "esfera"}, "dimensiones_m": {"valor": [1.0]}, "densidad_kg_m3": {"valor": 2650.0}}, {})
     assert v["masa_kg"] == pytest.approx(2650.0 * math.pi / 6)
+
+
+def test_block_in_v_shaped_pit_stops_by_stagnation_not_by_time_limit():
+    """Depresión en V con paredes de 35° (> ángulo de fricción): sin el criterio de estancamiento la masa puntual
+    oscilaría hasta el tiempo máximo. Debe detenerse en el fondo."""
+    n, cell = 120, 5.0
+    xs = (np.arange(n) + 0.5) * cell
+    z = 2000 + np.abs(xs - xs[n // 2]) * math.tan(math.radians(35))
+    s = Surface(z=np.repeat(z[None, :], n, axis=0), dx=cell, dy=cell, lon0=0, lat0=0, dlon=1e-4, dlat=1e-4)
+    tr = R.simulate(s, xs[n // 2] + 40.0, 300.0, cfg(mu_roll=0.3, t_max=300), h0=0.0)
+    assert tr.end_reason == "detenido_en_depresion"
+    assert abs(tr.x[-1] - xs[n // 2]) < 2 * cell
+    assert tr.t[-1] < 300
+    assert R.energy_gain_ok(tr, G)

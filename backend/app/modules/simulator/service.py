@@ -24,7 +24,7 @@ from app.core.config import settings
 from app.models import DataRecord, Report, Run, User
 from app.models.common import new_id, utcnow
 from app.models.simulator import SimScenario
-from app.modules.simulator import impact, obstacles, params as P, terrain
+from app.modules.simulator import impact, obstacles, params as P, rockfall, terrain
 from app.modules.simulator.descriptor import DESCRIPTOR
 from app.neurodata.service import absolute_path, get_or_create_source
 
@@ -610,7 +610,10 @@ def report_markdown(R: dict) -> str:
           "- Modelo de masa concentrada; contacto con restitución normal y fricción de Coulomb; rodadura como "
           "deslizamiento con resistencia μr.",
           "- Gravedad constante, sin rozamiento del aire.",
-          "- Los obstáculos no intervienen en la física.", "",
+          "- Los obstáculos no intervienen en la física.",
+          f"- Criterios numéricos de parada: velocidad < velocidad_parada con fricción que retiene el bloque; o estancamiento "
+          f"(rodando, < {rockfall.STAGNATION_DIST_M} m de desplazamiento y < {rockfall.STAGNATION_VMAX_M_S} m/s en "
+          f"{rockfall.STAGNATION_WINDOW_S} s: fondo de una depresión del DEM).", "",
           "## Resultados", "",
           f"- Motivos de fin: {r['motivos_fin']}",
           f"- Alcance horizontal: {_fmt_stats(r['alcance_horizontal_m'], 'm')}",

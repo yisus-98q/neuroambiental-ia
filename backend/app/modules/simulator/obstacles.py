@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,6 +28,8 @@ from app.core import tls
 
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 OVERPASS_HOST = "overpass-api.de"
+OVERPASS_MIRRORS = ("https://overpass.kumi.systems/api/interpreter",)
+ALLOWED_OVERPASS_HOSTS = {OVERPASS_HOST, "overpass.kumi.systems"}
 USER_AGENT = "neuroambiental-ia/2.2 (uso local, investigación ambiental)"
 OSM_LICENSE = "ODbL 1.0 (Open Database License)"
 OSM_ATTRIBUTION = "© colaboradores de OpenStreetMap (ODbL 1.0)"
@@ -70,18 +73,25 @@ def overpass_query(bbox: list[float], count_only: bool = False) -> str:
 
 
 def _post(query: str) -> dict:
+    """POST a Overpass. Los servidores públicos devuelven 429/502/504 cuando están saturados: se reintenta una vez
+    y luego se prueba el espejo público (misma base de datos OSM)."""
     data = urllib.parse.urlencode({"data": query}).encode()
-    req = urllib.request.Request(OVERPASS_URL, data=data, headers={"User-Agent": USER_AGENT})
-    if urllib.parse.urlsplit(req.full_url).hostname != OVERPASS_HOST:
-        raise RemoteFailure("Host no permitido.")
-    try:
-        with tls.urlopen(req, timeout=120) as r:
-            raw = r.read()
-    except urllib.error.HTTPError as exc:
-        raise RemoteFailure(f"Overpass respondió {exc.code}") from exc
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise RemoteFailure(f"No se pudo conectar con Overpass: {exc}") from exc
-    return json.loads(raw.decode("utf-8"))
+    errors = []
+    for url in (OVERPASS_URL, OVERPASS_URL, *OVERPASS_MIRRORS):
+        if urllib.parse.urlsplit(url).hostname not in ALLOWED_OVERPASS_HOSTS:
+            raise RemoteFailure("Host no permitido.")
+        req = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT})
+        try:
+            with tls.urlopen(req, timeout=120) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            errors.append(f"{urllib.parse.urlsplit(url).hostname}: {exc.code}")
+            if exc.code not in (429, 502, 503, 504):
+                break
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            errors.append(f"{urllib.parse.urlsplit(url).hostname}: {exc}")
+        time.sleep(2)
+    raise RemoteFailure("Overpass no disponible (" + "; ".join(errors) + ")")
 
 
 def osm_count(bbox: list[float]) -> dict:
