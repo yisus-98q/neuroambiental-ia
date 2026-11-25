@@ -142,3 +142,58 @@ export function lightLimits(light: boolean) {
     ? { maxVoxels: 65_536, maxTrajectories: 50, shadows: false }
     : { maxVoxels: 262_144, maxTrajectories: 500, shadows: true };
 }
+
+/* ---------------------------------------------------------------- Fases 6–7: resultados del motor */
+
+/** Paleta secuencial perceptualmente uniforme (aprox. viridis), legible con daltonismo. */
+export const SEQ_STOPS: [number, string][] = [[0, "#440154"], [0.25, "#3b528b"], [0.5, "#21918c"], [0.75, "#5ec962"], [1, "#fde725"]];
+
+function hex(c: string): [number, number, number] {
+  return [parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255];
+}
+
+/** Color (rgb 0–1) de la paleta secuencial para una fracción 0–1 (se recorta). */
+export function seqColor(f: number): [number, number, number] {
+  const x = Math.min(1, Math.max(0, Number.isFinite(f) ? f : 0));
+  for (let i = 1; i < SEQ_STOPS.length; i++) {
+    const [p1, c1] = SEQ_STOPS[i];
+    if (x <= p1) {
+      const [p0, c0] = SEQ_STOPS[i - 1];
+      const t = (x - p0) / (p1 - p0), a = hex(c0), b = hex(c1);
+      return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])];
+    }
+  }
+  return hex(SEQ_STOPS[SEQ_STOPS.length - 1][1]);
+}
+
+/** Altura de escena de una elevación real (m): la MISMA en los modos vóxel y científico. */
+export function sceneY(mesh: GridMesh, z: number, exaggeration: number): number {
+  return (z - mesh.min) * sceneScale(mesh) * exaggeration;
+}
+
+/** Punto de trayectoria del motor: [lon, lat, z (m), t (s), v (m/s), E (kJ)]. */
+export type TrajPoint = [number, number, number, number, number, number];
+
+/** Posición interpolada en el instante t (búsqueda binaria). Antes del inicio: primer punto; después: último. */
+export function positionAt(points: TrajPoint[], t: number): TrajPoint | null {
+  if (!points.length) return null;
+  if (t <= points[0][3]) return points[0];
+  const last = points[points.length - 1];
+  if (t >= last[3]) return last;
+  let lo = 0, hi = points.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (points[mid][3] <= t) lo = mid; else hi = mid;
+  }
+  const a = points[lo], b = points[hi], f = (t - a[3]) / (b[3] - a[3] || 1);
+  return a.map((v, i) => v + f * (b[i] - v)) as TrajPoint;
+}
+
+/** Marcas de leyenda «redondas» entre min y max. */
+export function legendTicks(min: number, max: number, n = 4): number[] {
+  if (!(max > min)) return [min];
+  const step = niceInterval(min, max, n);
+  const out: number[] = [];
+  for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) out.push(Number(v.toFixed(6)));
+  return out;
+}

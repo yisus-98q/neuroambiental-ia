@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { activeContext } from "../services/activeContext";
 import { post } from "../services/api";
 import { Icon } from "./Icon";
 
@@ -38,7 +39,7 @@ interface Msg { role: "usuario" | "asistente"; content: string }
 export function moduleFromRoute(route: string): string | null {
   if (route.startsWith("/modulo/")) return route.slice("/modulo/".length);
   const map: Record<string, string> = { "/neurodata": "neurodata", "/neurotraining": "neurotraining",
-    "/neurovoice": "neurovoice", "/alertas": "alerts" };
+    "/neurovoice": "neurovoice", "/alertas": "alerts", "/simulador": "simulator" };
   return map[route] ?? null;
 }
 
@@ -78,7 +79,8 @@ export function FloatingAssistant({ route }: { route: string }) {
     setError(null); setMsgs((m) => [...m, { role: "usuario", content: message }]); setText(""); setState("procesando");
     try {
       const r = await post<{ conversation_id: string; reply: string }>("/api/neurovoice/chat",
-        { message, conversation_id: conv, context_module: ctx });
+        { message, conversation_id: conv, context_module: ctx,
+          context_ref: ctx === "simulator" ? activeContext.get() ?? undefined : undefined });
       setConv(r.conversation_id);
       setMsgs((m) => [...m, { role: "asistente", content: r.reply }]);
       speak(r.reply);

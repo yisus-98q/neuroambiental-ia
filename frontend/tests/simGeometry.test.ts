@@ -1,7 +1,7 @@
 // Pruebas de geometría de NEURO 3D SIMULATOR con el ejecutor nativo de Node (node --test), sin dependencias.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cellToScene, contours, lightLimits, lonLatToScene, niceInterval, sceneToLonLat, voxelize } from "../src/maps/simGeometry.ts";
+import { cellToScene, contours, type GridMesh, legendTicks, lightLimits, lonLatToScene, niceInterval, positionAt, sceneScale, sceneToLonLat, sceneY, seqColor, type TrajPoint, voxelize } from "../src/maps/simGeometry.ts";
 
 function mesh(w: number, h: number, f: (c: number, r: number) => number, valid?: number[]) {
   const heights: number[] = [];
@@ -57,4 +57,37 @@ test("intervalo de curvas y límites del modo ligero", () => {
   assert.equal(niceInterval(2000, 5600), 250);   // 240 m → 250 m
   const l = lightLimits(true), p = lightLimits(false);
   assert.ok(l.maxVoxels < p.maxVoxels && l.maxTrajectories < p.maxTrajectories && !l.shadows);
+});
+
+test("paleta secuencial: extremos, recorte y valores no finitos", () => {
+  const a = seqColor(0), b = seqColor(1);
+  assert.deepEqual(a.map((v) => Math.round(v * 255)), [0x44, 0x01, 0x54]);
+  assert.deepEqual(b.map((v) => Math.round(v * 255)), [0xfd, 0xe7, 0x25]);
+  assert.deepEqual(seqColor(5), b);
+  assert.deepEqual(seqColor(Number.NaN), a);
+});
+
+test("reproducción: interpolación en el tiempo y recorte en los extremos", () => {
+  const pts: TrajPoint[] = [[-77, -9, 4000, 0, 0, 0], [-77.01, -9.01, 3900, 2, 10, 50]];
+  assert.deepEqual(positionAt(pts, -1), pts[0]);
+  assert.deepEqual(positionAt(pts, 9), pts[1]);
+  const m = positionAt(pts, 1)!;
+  assert.ok(Math.abs(m[2] - 3950) < 1e-9 && Math.abs(m[4] - 5) < 1e-9);
+  assert.equal(positionAt([], 1), null);
+});
+
+test("alternancia de modos: trayectoria, vóxel y superficie comparten coordenadas y alturas", () => {
+  const mesh: GridMesh = { width: 3, height: 3, bbox: [-77.3, -9.3, -77.2, -9.2], min: 1000, max: 1200,
+    heights: [1000, 1100, 1200, 1000, 1100, 1200, 1000, 1100, 1200], extent_m: [11000, 11000] };
+  const v = voxelize(mesh, 100, 1);
+  assert.equal(v.step, 1);
+  // centro de la celda (1,1) en coordenadas geográficas → misma posición de escena que el vóxel
+  const [x, z] = lonLatToScene(mesh, -77.25, -9.25);
+  assert.ok(Math.abs(x - v.x[4]) < 1e-9 && Math.abs(z - v.z[4]) < 1e-9);
+  assert.equal(sceneY(mesh, 1100, 2), (1100 - 1000) * sceneScale(mesh) * 2);
+});
+
+test("leyenda: marcas redondas dentro del rango", () => {
+  assert.deepEqual(legendTicks(0, 40, 4), [0, 10, 20, 30, 40]);
+  assert.deepEqual(legendTicks(5, 5), [5]);
 });
