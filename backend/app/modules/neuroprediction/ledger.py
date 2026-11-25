@@ -182,11 +182,20 @@ def _from_run(db: Session, r: Run) -> dict:
     p = r.parameters or {}
     rec = db.get(DataRecord, p["record_id"]) if isinstance(p.get("record_id"), str) else None
     simulated = bool(rec.is_simulated) if rec else False
+    res = r.result_summary if isinstance(r.result_summary, dict) else {}
+    # NEURO 3D SIMULATOR (misión 2.2): estado científico propio de la simulación (VISUAL, HIPOTÉTICO, EXPERIMENTAL,
+    # CALIBRADA, VALIDADA BAJO ALCANCE DEFINIDO) y sus etiquetas. Nunca se convierte en predicción de ocurrencia.
+    state = res.get("estado_cientifico")
+    ev = [f"Parámetros: {', '.join(sorted(p))}"] if p else []
+    if res.get("etiquetas"):
+        ev.append("Etiquetas: " + " · ".join(res["etiquetas"]))
+    if res.get("disclaimer"):
+        ev.append(res["disclaimer"])
     return _item("simulacion", r.id, f"Escenario «{r.run_type}»", simulated,
                  ubicacion=_loc(p.get("lat"), p.get("lon")), fecha_analisis=r.finished_at or r.started_at,
                  datos=[{"data_record": p["record_id"]}] if rec else [], modelo=p.get("metodo"),
-                 resultado=f"Ejecución {r.run_type}, estado {r.status}",
-                 evidencias=[f"Parámetros: {', '.join(sorted(p))}"] if p else [])
+                 resultado=f"Ejecución {r.run_type}, estado {r.status}", evidencias=ev,
+                 estado_cientifico=state)
 
 
 def _from_observation(tipo: str, o: Observation) -> dict:

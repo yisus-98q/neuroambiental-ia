@@ -19,6 +19,8 @@ PUBLIC = {
 # Escrituras permitidas a cualquier usuario con sesión (incluido el rol lector).
 WRITE_FOR_READER = {
     ("POST", "/api/auth/logout"), ("POST", "/api/neurovoice/chat"), ("POST", "/api/neurocore/interpret"),
+    # NEURO 3D SIMULATOR: cálculos de solo lectura (no escriben en la base ni en disco).
+    ("POST", "/api/simulator/parameters/validate"), ("POST", "/api/simulator/terrain/check"),
 }
 FAKE_ID = "0" * 32
 

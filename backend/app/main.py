@@ -24,6 +24,7 @@ from app.api import (
     neurovision,
     neurovoice,
     simulation,
+    simulator,
     system,
     terrain,
     territories,
@@ -71,7 +72,7 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=500, content={"detail": "Error interno. Revise los registros del servidor."})
 
     for module in (system, auth, neurocore, neurodata, alerts, biodiversity, environmental, neurotraining, neuroprediction, neurovision,
-                   neuro3d, simulation, terrain, construction, disasters, validation,
+                   neuro3d, simulation, simulator, terrain, construction, disasters, validation,
                    neurovoice, territories):
         app.include_router(module.router)
 

@@ -218,6 +218,8 @@ class ChatIn(BaseModel):
     conversation_id: str | None = None
     # Módulo que el usuario está viendo (contexto de la pantalla); solo se usa si existe en NEUROCORE.
     context_module: str | None = Field(default=None, max_length=32, pattern="^[a-z0-9_]+$")
+    # Elemento activo en esa pantalla (p. ej. la ejecución de NEURO 3D SIMULATOR que se está viendo).
+    context_ref: str | None = Field(default=None, max_length=32, pattern="^[a-f0-9]+$")
 
 
 class ChatOut(BaseModel):

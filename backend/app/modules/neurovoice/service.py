@@ -122,9 +122,18 @@ def _training_lines(db: Session) -> list[str]:
 
 
 def build_reply(db: Session, text: str, reg: ModuleRegistry,
-                last_module: str | None = None) -> tuple[str, Interpretation]:
+                last_module: str | None = None, context_ref: str | None = None) -> tuple[str, Interpretation]:
     it = interpret(text, reg)
     words = set(re.findall(r"[a-z0-9]+", normalize(text)))
+    # NEURO 3D SIMULATOR: con el simulador en pantalla (o si la pregunta lo nombra), las preguntas sobre inicio,
+    # trayectoria, velocidad, energía, viviendas, barreras, datos y limitaciones se responden con la ejecución activa.
+    from app.modules.neurovoice import simulator_answers as sim
+    if (it.module_key == "simulator" or (last_module == "simulator" and sim.topics(words))) and reg.get("simulator"):
+        it = Interpretation("consulta_simulacion", "simulator", sim.topics(words) or it.matched_keywords)
+        module = reg.get("simulator")
+        lines = [f"Tu consulta corresponde a «{module.codename}» (estado: {module.status.value})."]
+        lines += sim.answer(db, words, context_ref)
+        return "\n".join(lines), it
     if it.intent == "desconocida" and last_module and words & _FOLLOW_UP and reg.get(last_module):
         # Memoria de sesión: continúa con el módulo de la respuesta anterior.
         it = Interpretation("seguimiento", last_module, sorted(words & _FOLLOW_UP))
