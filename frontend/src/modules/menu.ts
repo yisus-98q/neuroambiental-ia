@@ -31,6 +31,7 @@ export const MENU_GROUPS: MenuGroup[] = [
   ] },
   { title: "Simulación", items: [
     { path: "/modulo/neuro3d", icon: "cube", label: "NEURO 3D LAB", moduleKey: "neuro3d" },
+    { path: "/simulador", icon: "terrain", label: "NEURO 3D SIMULATOR", moduleKey: "simulator" },
   ] },
   { title: "Sistema", items: [
     { path: "/informes", icon: "report", label: "Informes" },

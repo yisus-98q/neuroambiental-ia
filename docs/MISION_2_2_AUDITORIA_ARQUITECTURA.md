@@ -103,3 +103,9 @@ Además, **siempre**: «El motor calcula consecuencias condicionadas a un despre
 1. **Fase 4:** ¿autoriza descargar obstáculos reales por recorte, como edificios y vías de **OpenStreetMap** (ODbL) o cobertura arbórea de **ESA WorldCover** (CC BY 4.0)? Se informará el tamaño antes. Sin autorización, solo se usarán objetos SIMULADOS etiquetados.
 2. **Parámetros de contacto:** ¿se aceptan rangos de la literatura como **SUPUESTO EXPERIMENTAL** (con su referencia) para las demostraciones? La alternativa es que el usuario los introduzca siempre.
 3. **Migración de base** en la Fase 8 (tabla `sim_scenarios`, solo aditiva, con copia previa).
+
+## 7. Decisiones del usuario (24 nov. 2026)
+
+1. **Obstáculos:** autorizado OpenStreetMap (ODbL) + ESA WorldCover (CC BY 4.0) por recorte, informando el tamaño antes de descargar. Solo para visualizar y medir exposición; sin efecto físico.
+2. **Parámetros de contacto:** rangos de la literatura etiquetados como **SUPUESTO EXPERIMENTAL**, con su referencia y editables por el usuario.
+3. **Migración `sim_scenarios`:** autorizada, con copia previa en `data/backups/`.

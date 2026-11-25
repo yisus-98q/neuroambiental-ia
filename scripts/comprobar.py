@@ -29,6 +29,7 @@ def main() -> int:
         print("[ERROR] No se encontró npm en el PATH.")
         return 1
     ok = run("Pruebas del backend (pytest)", [sys.executable, "-m", "pytest"], ROOT, env)
+    ok = ok and run("Frontend: pruebas de geometría (node --test)", [shutil.which("node") or "node", "--test", "tests/*.test.ts"], ROOT / "frontend")
     ok = ok and run("Frontend: tipos y compilación", [npm, "run", "build"], ROOT / "frontend")
     print("\nTODAS LAS VERIFICACIONES PASARON." if ok else "\n[ERROR] Alguna verificación falló.")
     return 0 if ok else 1

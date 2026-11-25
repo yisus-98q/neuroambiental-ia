@@ -29,7 +29,9 @@ def test_eight_specialized_modules_plus_core_systems(client):
             # Arquitectura de integración avanzada (contratos, en desarrollo salvo lo implementado)
             "neurogeo", "neurovision", "neuroindustrial", "neuro3d", "neuroprediction",
             # Fortalecimiento científico
-            "validation"} == keys
+            "validation",
+            # Misión 2.2
+            "simulator"} == keys
 
 
 def test_new_modules_are_contracts_only():
