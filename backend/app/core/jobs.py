@@ -76,6 +76,14 @@ def request_cancel() -> bool:
     return True
 
 
+def set_progress(fraction: float, detail: str = "") -> None:
+    """Progreso del trabajo en curso (0–1) para la barra de estado; no hace nada si no hay trabajo."""
+    if _CURRENT:
+        _CURRENT["progreso"] = round(min(max(fraction, 0.0), 1.0), 4)
+        if detail:
+            _CURRENT["detalle"] = detail
+
+
 def check_cancel() -> None:
     if _CANCEL.is_set():
         raise Cancelled("Trabajo cancelado por el usuario.")

@@ -133,6 +133,28 @@ def compute(arr: np.ndarray, bbox) -> dict[str, np.ndarray]:
     return out
 
 
+def aspect_deg(z: np.ndarray, dx: float, dy: float, flat_deg: float = 0.5) -> np.ndarray:
+    """Orientación de la ladera (°, horario desde el norte) hacia donde DESCIENDE el terreno.
+    `z` con filas de norte a sur; dx, dy en metros. NaN en celdas casi planas (pendiente < flat_deg)."""
+    gy_rows = np.gradient(z, dy, axis=0)      # derivada a lo largo de las filas (hacia el sur)
+    gx = np.gradient(z, dx, axis=1)           # hacia el este
+    gy = -gy_rows                             # hacia el norte
+    asp = (np.degrees(np.arctan2(-gx, -gy)) + 360.0) % 360.0
+    flat = np.degrees(np.arctan(np.hypot(gx, gy))) < flat_deg
+    return np.where(flat | ~np.isfinite(asp), np.nan, asp).astype("float32")
+
+
+def roughness_tri(z: np.ndarray) -> np.ndarray:
+    """Índice de rugosidad del terreno (TRI, Riley et al., 1999), en m: media de |z_vecino − z_centro| en los
+    8 vecinos. Es un indicador geométrico a la resolución del DEM, NO una rugosidad de contacto calibrada."""
+    pad = np.pad(z.astype("float64"), 1, mode="edge")
+    h, w = z.shape
+    acc = np.zeros((h, w))
+    for dr, dc in _OFFS:
+        acc += np.abs(pad[1 + dr:1 + dr + h, 1 + dc:1 + dc + w] - z)
+    return (acc / 8.0).astype("float32")
+
+
 def ring_mean(values: np.ndarray, dx: float, dy: float, inner_m: float = 100.0, outer_m: float = 300.0,
               min_valid: float = 0.6) -> np.ndarray:
     """Media de los píxeles válidos (finitos) en un anillo; NaN si la fracción válida es < min_valid."""
