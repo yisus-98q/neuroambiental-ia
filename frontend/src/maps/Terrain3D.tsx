@@ -76,7 +76,7 @@ export default function Terrain3D({ mesh, exaggeration, layer, path, scenario, o
       return;
     }
     renderer.setPixelRatio(1);
-    renderer.setClearColor(0xdfe7ee);
+    renderer.setClearColor(document.documentElement.getAttribute("data-theme") === "dark" ? 0x0e1620 : 0xdfe7ee);  // solo fondo visual
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 1000);
     camera.position.set(0, 85, 115);

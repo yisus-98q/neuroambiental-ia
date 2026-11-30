@@ -38,9 +38,9 @@ const BADGE: Record<Tipo, { cls: string; style?: CSSProperties }> = {
   resultado_procesamiento: { cls: "badge-partial" },
   estimacion_modelo: { cls: "badge-dev" },
   simulacion: { cls: "badge-sim" },
-  prediccion: { cls: "badge", style: { background: "#ccfbf1", color: "#0f766e" } },
+  prediccion: { cls: "badge-pred" },
   alerta_verificada: { cls: "badge-high" },
-  alerta_experimental: { cls: "badge", style: { background: "#ffedd5", color: "#9a3412" } },
+  alerta_experimental: { cls: "badge-mid" },
 };
 
 const PAGE = 50;

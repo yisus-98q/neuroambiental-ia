@@ -120,7 +120,7 @@ export default function SimScene3D({ mesh, mode, exaggeration, showContours, con
       return;
     }
     renderer.setPixelRatio(1);
-    renderer.setClearColor(0xcfdce8);
+    renderer.setClearColor(document.documentElement.getAttribute("data-theme") === "dark" ? 0x0e1620 : 0xcfdce8);  // solo fondo visual; no afecta la física
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 2000);
     camera.position.set(0, 90, 120);

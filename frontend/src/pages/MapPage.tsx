@@ -126,7 +126,7 @@ export function MapPage() {
               {Object.entries(ALERT_COLORS).map(([k, c]) => (
                 <div key={k} className="row"><span className="legend-swatch" style={{ background: c, borderRadius: "50%" }} /> Alerta nivel {k}</div>
               ))}
-              <div className="row"><span className="legend-swatch" style={{ border: "2px dashed #555" }} /> Borde punteado / contorno morado = dato simulado</div>
+              <div className="row"><span className="legend-swatch" style={{ border: "2px dashed var(--text-muted)" }} /> Borde punteado / contorno morado = dato simulado</div>
             </div>
           </div>
           <div className="card">
