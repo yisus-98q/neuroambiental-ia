@@ -43,7 +43,7 @@ const PERU_CENTER: [number, number] = [-75.0, -9.2];
 /** Colores del mapa base según el tema (solo estilo: no cambia geometrías ni datos). */
 const BASE_THEME = {
   light: { fondo: "#cfe0ec", peru: "#e6f2e9", otros: "#f3f1ea", bordePeru: "#2e9e6a", bordeOtros: "#a9b4bf" },
-  dark: { fondo: "#0c141c", peru: "#16302a", otros: "#151f29", bordePeru: "#8fe0b0", bordeOtros: "#34424f" },
+  dark: { fondo: "#0b0e0c", peru: "#173826", otros: "#151a17", bordePeru: "#8fe0b0", bordeOtros: "#3a463f" },
 };
 
 /** Estilo base ya con los colores del tema activo: el primer pintado sale correcto aunque «load» tarde. */
