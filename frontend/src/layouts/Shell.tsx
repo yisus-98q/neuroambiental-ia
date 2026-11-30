@@ -3,6 +3,7 @@ import { FloatingAssistant } from "../components/FloatingAssistant";
 import { Icon } from "../components/Icon";
 import { MENU, MENU_GROUPS, TOP_SECTIONS } from "../modules/menu";
 import { usePrefs, type Theme } from "../services/prefs";
+import { setResearch, useResearch } from "../services/research";
 import type { Dashboard, ModuleInfo, User } from "../services/types";
 import { useApi } from "../services/useApi";
 
@@ -26,15 +27,16 @@ function useClock() {
 export function Shell({ route, user, onLogout, children }: Props) {
   const [open, setOpen] = useState(false);
   const [closed, setClosed] = useState<string[]>(readClosed);
-  const { theme, setTheme, perf, setPerf, collapsed, setCollapsed, research, setResearch } = usePrefs();
+  const { theme, setTheme, perf, setPerf, collapsed, setCollapsed } = usePrefs();
+  const rs = useResearch();
   const mods = useApi<ModuleInfo[]>("/api/neurocore/modules");
   const health = useApi<{ status: string; database: string }>("/api/health");
   const dash = useApi<Dashboard>("/api/dashboard");
   const now = useClock();
   const status = Object.fromEntries((mods.data ?? []).map((m) => [m.key, m.status]));
   const current = MENU.find((m) => route.startsWith(m.path));
-  const canResearch = user.role_key === "admin" || user.role_key === "analista";
-  const showResearch = canResearch && research;
+  const canResearch = rs.puede_activar;
+  const showResearch = canResearch && rs.research_mode;
   const pendingAlerts = dash.data?.alerts.by_status.no_validada ?? 0;
   const sysOk = health.data?.status === "ok";
 
@@ -125,7 +127,7 @@ export function Shell({ route, user, onLogout, children }: Props) {
               <label className="research-card" title="Modo Analítica e Investigación: muestra el laboratorio y los módulos especializados. No concede permisos: el servidor verifica el rol en cada operación.">
                 <Icon name="flask" size={22} />
                 <span className="research-text">Modo<br />Investigación</span>
-                <span className="switch"><input type="checkbox" checked={research} onChange={(e) => setResearch(e.target.checked)} aria-label="Modo Analítica e Investigación" /></span>
+                <span className="switch"><input type="checkbox" checked={rs.research_mode} onChange={(e) => { setResearch(e.target.checked).catch(() => { /* el error se muestra en Configuración */ }); }} aria-label="Modo Analítica e Investigación" /></span>
               </label>
             )}
             <button className="collapse-btn desktop-only" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Expandir menú" : "Contraer menú"}>

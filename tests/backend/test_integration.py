@@ -23,6 +23,8 @@ WRITE_FOR_READER = {
     ("POST", "/api/simulator/parameters/validate"), ("POST", "/api/simulator/terrain/check"),
     # Voice Notes: cada usuario crea sus propias notas (solo las ve él y el administrador).
     ("POST", "/api/voice-notes"),
+    # Modo Analítica e Investigación: el lector puede pedirlo, pero el servidor lo rechaza con 403 por su rol.
+    ("POST", "/api/lab/settings"),
 }
 FAKE_ID = "0" * 32
 

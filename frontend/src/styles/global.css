@@ -326,7 +326,7 @@ tbody tr:hover { background: var(--gray-100); }
 
 /* ---------- Acceso ---------- */
 .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 16px;
-  background: radial-gradient(900px 500px at 80% 0%, rgba(143,224,176,.14), transparent 60%), linear-gradient(160deg, #0c131b, #0a0f15); }
+  background: linear-gradient(180deg, rgba(8,13,19,.55), rgba(8,13,19,.85)), url("/fondo-montanas.jpg") center 30% / cover no-repeat, #0b1118; }
 .login-card { width: 100%; max-width: 400px; }
 .login-brand { color: var(--accent); margin-bottom: 8px; filter: drop-shadow(0 0 8px rgba(143,224,176,.35)); }
 .login-card { padding: 28px 28px 22px; border-color: var(--accent-line); }
@@ -351,12 +351,20 @@ pre.report { white-space: pre-wrap; background: var(--surface-2); border: 1px so
 /* ---------- Estructura v2: cabecera con secciones + barra lateral corta ---------- */
 :root { --appbar-h: 68px; }
 :root[data-theme="dark"] body {
-  /* Siluetas de cordillera (decorativas, SVG en línea, sin imágenes externas) */
+  /* Fotografía de montaña aportada por el usuario, oscurecida para que el texto siga siendo legible */
   background:
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 400' preserveAspectRatio='none'><path d='M0 400 L0 250 L120 170 L210 230 L330 120 L430 210 L560 90 L680 200 L790 140 L900 230 L1030 110 L1150 210 L1270 150 L1390 240 L1500 170 L1600 220 L1600 400 Z' fill='%2312202a' fill-opacity='.55'/><path d='M0 400 L0 300 L150 240 L260 290 L400 210 L520 280 L650 200 L780 270 L920 220 L1060 290 L1200 230 L1340 285 L1470 250 L1600 280 L1600 400 Z' fill='%230f1a22' fill-opacity='.7'/></svg>") bottom / 100% 42vh no-repeat fixed,
-    var(--bg-grad);
-  background-attachment: fixed;
+    linear-gradient(180deg, rgba(8,13,19,.72) 0%, rgba(8,13,19,.80) 45%, rgba(8,13,19,.90) 100%),
+    url("/fondo-montanas.jpg") center 30% / cover no-repeat fixed,
+    #0b1118;
 }
+:root:not([data-theme="dark"]) body {
+  background:
+    linear-gradient(180deg, rgba(238,242,244,.80) 0%, rgba(238,242,244,.90) 100%),
+    url("/fondo-montanas.jpg") center 30% / cover no-repeat fixed,
+    #eef2f4;
+}
+/* Modo rendimiento: la imagen no se fija al hacer scroll (menos repintados en equipos sin GPU) */
+:root[data-perf="on"] body { background-attachment: scroll; }
 .shell { display: block; min-height: 100vh; }
 .appbar { position: sticky; top: 0; z-index: 30; height: var(--appbar-h); display: flex; align-items: center; gap: 18px;
   padding: 0 20px; background: rgba(10,16,23,.9); border-bottom: 1px solid rgba(196,224,212,.07);
@@ -416,6 +424,17 @@ pre.report { white-space: pre-wrap; background: var(--surface-2); border: 1px so
 .content .card h2 { font-weight: 600; }
 .content th { color: var(--accent); opacity: .8; }
 .content { padding-top: 12px; }
+
+/* ---------- NEURO LAB ---------- */
+.lab-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.lab-tabs a { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 10px; font-size: .82rem;
+  text-decoration: none; color: var(--text); background: var(--surface); border: 1px solid var(--border); }
+.lab-tabs a:hover { color: var(--accent); border-color: var(--accent-line); }
+.lab-tabs a.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); font-weight: 600; }
+.lab-tabs a svg { color: currentColor; }
+.lab-link { display: flex; gap: 14px; align-items: flex-start; text-decoration: none; color: inherit; }
+.lab-link svg { color: var(--accent); flex-shrink: 0; margin-top: 2px; }
+.lab-link:hover { border-color: var(--accent-line); }
 
 /* ---------- NEUROVOICE: cápsula de voz ---------- */
 .voice-pill { width: auto; height: auto; border-radius: 999px; padding: 8px 22px 8px 8px; display: flex; align-items: center; gap: 14px;

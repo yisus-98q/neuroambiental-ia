@@ -9,8 +9,8 @@ export const TOP_SECTIONS: { label: string; path: string; icon: string; match: s
   { label: "Mapas", path: "/mapa", icon: "map", match: ["/mapa"] },
   { label: "Análisis", path: "/modulo/neuroprediction", icon: "activity",
     match: ["/modulo/neuroprediction", "/modulo/disasters", "/modulo/environmental", "/modulo/terrain", "/modulo/neurogeo"] },
-  { label: "Laboratorio", path: "/neurotraining", icon: "flask",
-    match: ["/neurotraining", "/modulo/validation", "/modulo/neuro3d", "/simulador", "/neurocore"] },
+  { label: "Laboratorio", path: "/lab", icon: "flask",
+    match: ["/lab", "/neurotraining", "/modulo/validation", "/modulo/neuro3d", "/simulador", "/neurocore"] },
   { label: "Informes", path: "/informes", icon: "report", match: ["/informes"] },
   { label: "Configuración", path: "/configuracion", icon: "settings", match: ["/configuracion"] },
 ];
@@ -27,6 +27,7 @@ export const MENU_GROUPS: MenuGroup[] = [
     { path: "/neurovoice", icon: "mic", label: "IA Voice", moduleKey: "neurovoice" },
   ] },
   { title: "Laboratorio", research: true, items: [
+    { path: "/lab", icon: "flask", label: "NEURO LAB" },
     { path: "/neurotraining", icon: "brain", label: "Entrenamiento", moduleKey: "neurotraining" },
     { path: "/modulo/validation", icon: "check", label: "Validación científica", moduleKey: "validation" },
     { path: "/modulo/neuroprediction", icon: "chart", label: "NEURO PREDICTION", moduleKey: "neuroprediction" },

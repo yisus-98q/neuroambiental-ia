@@ -1,0 +1,153 @@
+"""NEURO LAB: espacio integrado de analítica e investigación (Modo Analítica e Investigación).
+
+No duplica módulos: agrega el estado REAL de NEURODATA, entrenamiento, validación, modelos, ejecuciones,
+notebooks, Voice Notes y recursos. Todas las rutas de datos exigen rol autorizado + modo activo (servidor).
+"""
+from __future__ import annotations
+
+import hashlib
+import shutil
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core import hardware, jobs, research
+from app.core.audit import audit
+from app.core.config import PROJECT_ROOT
+from app.core.security import get_current_user, require_role
+from app.database.session import get_db
+from app.models import AIModel, DataRecord, Run, User
+from app.models.settings import UserSetting
+from app.models.validation import Experiment
+from app.models.voice import VoiceNote
+
+router = APIRouter(prefix="/api/lab", tags=["NEURO LAB"])
+NOTEBOOKS_DIR = PROJECT_ROOT / "notebooks"
+
+
+class ModeIn(BaseModel):
+    research_mode: bool
+
+
+# ───────────── Activación del modo ─────────────
+@router.get("/settings")
+def my_settings(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    return {"research_mode": research.is_enabled(db, user), "puede_activar": research.can_research(user),
+            "roles_autorizados": list(research.RESEARCH_ROLES)}
+
+
+@router.post("/settings")
+def set_my_settings(body: ModeIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    try:
+        research.set_mode(db, user, body.research_mode, by=user)
+    except PermissionError as exc:
+        audit(db, "modo_investigacion", user_id=user.id, target_type="user", target_id=user.id, success=False,
+              details={"solicitado": body.research_mode, "motivo": "rol"})
+        raise HTTPException(403, str(exc)) from exc
+    audit(db, "modo_investigacion", user_id=user.id, target_type="user", target_id=user.id, commit=False,
+          details={"activo": body.research_mode})
+    db.commit()
+    return my_settings(user, db)
+
+
+@router.get("/settings/users")
+def users_settings(_: User = Depends(require_role("admin")), db: Session = Depends(get_db)) -> list[dict]:
+    """Administración: estado del modo para cada usuario."""
+    users = db.scalars(select(User).order_by(User.username)).all()
+    st = {s.user_id: s for s in db.scalars(select(UserSetting))}
+    return [{"id": u.id, "username": u.username, "role_key": u.role_key, "is_active": u.is_active,
+             "puede_activar": research.can_research(u),
+             "research_mode": bool(st.get(u.id) and st[u.id].research_mode and research.can_research(u)),
+             "actualizado": st[u.id].updated_at if u.id in st else None} for u in users]
+
+
+@router.post("/settings/users/{user_id}")
+def set_user_settings(user_id: str, body: ModeIn, admin: User = Depends(require_role("admin")),
+                      db: Session = Depends(get_db)) -> dict:
+    target = db.get(User, user_id)
+    if target is None:
+        raise HTTPException(404, "Usuario no encontrado.")
+    try:
+        research.set_mode(db, target, body.research_mode, by=admin)
+    except PermissionError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    audit(db, "modo_investigacion_admin", user_id=admin.id, target_type="user", target_id=target.id, commit=False,
+          details={"activo": body.research_mode})
+    db.commit()
+    return {"id": target.id, "research_mode": body.research_mode}
+
+
+# ───────────── Vistas de NEURO LAB (requieren el modo) ─────────────
+def _dur(r: Run) -> float | None:
+    return round((r.finished_at - r.started_at).total_seconds(), 1) if r.finished_at and r.started_at else None
+
+
+@router.get("/overview")
+def overview(user: User = Depends(research.require_research), db: Session = Depends(get_db)) -> dict:
+    from app.modules.validation import engine as sve
+
+    data = db.execute(select(DataRecord.is_simulated, func.count()).group_by(DataRecord.is_simulated)).all()
+    by_sim = {bool(k): n for k, n in data}
+    runs_by_status = dict(db.execute(select(Run.status, func.count()).group_by(Run.status)).all())
+    models = dict(db.execute(select(AIModel.status, func.count()).group_by(AIModel.status)).all())
+    exps = [sve.state(db, e) for e in db.scalars(select(Experiment))]
+    recent = db.scalars(select(Run).order_by(Run.started_at.desc()).limit(10)).all()
+    errors = db.scalars(select(Run).where(Run.status == "error").order_by(Run.started_at.desc()).limit(5)).all()
+    notes = db.scalar(select(func.count()).select_from(VoiceNote).where(VoiceNote.user_id == user.id)) or 0
+    return {
+        "datasets": {"total": sum(by_sim.values()), "reales": by_sim.get(False, 0), "simulados": by_sim.get(True, 0)},
+        "ejecuciones": {"por_estado": runs_by_status, "total": sum(runs_by_status.values())},
+        "trabajo_en_curso": jobs.current(),
+        "cola": {"pendientes": 0, "nota": "Un trabajo pesado a la vez (core.jobs). La cola de campañas llega con el Experiment Manager."},
+        "modelos": {"por_estado": models, "total": sum(models.values()), "validados": models.get("validado", 0)},
+        "validacion": {"experimentos": len(exps), "por_estado": {s: exps.count(s) for s in set(exps)}},
+        "voice_notes_propias": notes,
+        "recientes": [{"id": r.id, "tipo": r.run_type, "modulo": r.module_key, "estado": r.status,
+                       "inicio": r.started_at, "duracion_s": _dur(r)} for r in recent],
+        "errores": [{"id": r.id, "tipo": r.run_type, "modulo": r.module_key, "inicio": r.started_at,
+                     "detalle": str((r.result_summary or {}).get("error", ""))[:300]} for r in errors],
+    }
+
+
+@router.get("/models")
+def model_registry(_: User = Depends(research.require_research), db: Session = Depends(get_db)) -> list[dict]:
+    rows = db.scalars(select(AIModel).order_by(AIModel.created_at.desc())).all()
+    return [{"id": m.id, "nombre": m.name, "modulo": m.module_key, "algoritmo": m.algorithm, "version": m.version,
+             "estado": m.status, "tarea": m.task, "objetivo": m.target, "metricas": m.metrics,
+             "entrenado_con_simulados": m.trained_with_simulated, "sha256": m.artifact_sha256,
+             "entrenado": m.trained_at, "evidencia_validacion": m.validation_evidence, "creado": m.created_at} for m in rows]
+
+
+@router.get("/runs")
+def run_history(limit: int = 100, module: str | None = None, _: User = Depends(research.require_research),
+                db: Session = Depends(get_db)) -> list[dict]:
+    stmt = select(Run).order_by(Run.started_at.desc()).limit(max(1, min(limit, 500)))
+    if module:
+        stmt = stmt.where(Run.module_key == module)
+    return [{"id": r.id, "tipo": r.run_type, "modulo": r.module_key, "estado": r.status, "inicio": r.started_at,
+             "fin": r.finished_at, "duracion_s": _dur(r), "parametros": r.parameters,
+             "recursos": (r.result_summary or {}).get("recursos")} for r in db.scalars(stmt)]
+
+
+@router.get("/notebooks")
+def notebooks(_: User = Depends(research.require_research)) -> dict:
+    """Registro de notebooks del proyecto (solo lectura: no se ejecutan desde la web)."""
+    items = []
+    if NOTEBOOKS_DIR.is_dir():
+        for p in sorted(NOTEBOOKS_DIR.glob("*.ipynb")):
+            raw = p.read_bytes()
+            items.append({"nombre": p.name, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
+                          "modificado": datetime.fromtimestamp(p.stat().st_mtime, UTC)})
+    return {"carpeta": "notebooks/", "items": items,
+            "nota": "Los notebooks son laboratorio experimental: se ejecutan en Jupyter, no desde la plataforma."}
+
+
+@router.get("/hardware")
+def hardware_manager(_: User = Depends(research.require_research)) -> dict:
+    disk = shutil.disk_usage(PROJECT_ROOT)
+    return {**hardware.snapshot(), "disco_total_gb": round(disk.total / hardware.GB, 1),
+            "disco_libre_gb": round(disk.free / hardware.GB, 1), "trabajo_en_curso": jobs.current(),
+            "gpu": None, "nota_gpu": "No se asume GPU: los cálculos usan CPU (NumPy/scikit-learn)."}
