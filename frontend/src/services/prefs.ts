@@ -31,13 +31,17 @@ export function usePrefs() {
     return v === null ? defaultPerf() : v === "on";
   });
   const [collapsed, setCollapsed] = useState<boolean>(() => read("na_collapsed") === "1");
+  // Modo Analítica e Investigación: solo MUESTRA u OCULTA herramientas avanzadas; no concede permisos
+  // (el backend verifica el rol en cada operación).
+  const [research, setResearch] = useState<boolean>(() => read("na_research") === "1");
   useEffect(() => { write("na_theme", theme); write("na_perf", perf ? "on" : "off"); applyPrefs(theme, perf); }, [theme, perf]);
   useEffect(() => { write("na_collapsed", collapsed ? "1" : "0"); }, [collapsed]);
+  useEffect(() => { write("na_research", research ? "1" : "0"); }, [research]);
   useEffect(() => {
     const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
     const on = () => applyPrefs(theme, perf);
     mq?.addEventListener?.("change", on);
     return () => mq?.removeEventListener?.("change", on);
   }, [theme, perf]);
-  return { theme, setTheme, perf, setPerf, collapsed, setCollapsed };
+  return { theme, setTheme, perf, setPerf, collapsed, setCollapsed, research, setResearch };
 }

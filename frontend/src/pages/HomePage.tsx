@@ -1,6 +1,6 @@
-import { lazy, Suspense, useMemo } from "react";
-import { LevelBadge } from "../components/Badges";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
+import { Icon } from "../components/Icon";
 import { ErrorText, Loading } from "../components/Notice";
 import { fmtDate } from "../services/api";
 import type { Alert, Dashboard, Layer } from "../services/types";
@@ -8,176 +8,221 @@ import { useApi } from "../services/useApi";
 
 const TerritorialMap = lazy(() => import("../maps/TerritorialMap"));
 
-const QUICK = [
-  ["#/neurodata", "Cargar datos"], ["#/alertas", "Registrar alerta"], ["#/mapa", "Mapa completo"],
-  ["#/neurovoice", "NEUROVOICE"], ["#/neurocore", "NEUROCORE"],
-];
-const STATUS_TXT: Record<string, string> = {
-  no_validada: "sin validar", en_revision: "en revisión", validada: "validada", descartada: "descartada",
-};
-const LEVEL_COLOR: Record<string, string> = { alto: "var(--red-500)", medio: "var(--amber-500)", bajo: "var(--green-500)" };
-const MOD_COLOR: Record<string, string> = { operativo: "var(--green-500)", parcial: "var(--tech-400)", en_desarrollo: "var(--gray-300)" };
-const MOD_TXT: Record<string, string> = { operativo: "Operativos", parcial: "Parciales", en_desarrollo: "En desarrollo" };
+interface RunRow { id: string; tipo: string; modulo: string; estado: string; inicio: string; duracion_s: number | null }
+interface Overview {
+  datasets: { por_tipo: Record<string, { reales: number; simulados: number }> };
+  modelos: { por_estado: Record<string, number>; validados: number };
+  validacion_cientifica: { experimentos: number; por_estado: Record<string, number> };
+  actividad_reciente: RunRow[];
+  recursos: { ram_total_gb: number; ram_disponible_gb: number; trabajo_en_curso: { nombre: string; progreso?: number } | null };
+}
 
-function pct(n: number, total: number) { return total > 0 ? `${(100 * n) / total}%` : "0%"; }
+const LEVELS = [
+  { k: "alto", label: "Alto", color: "var(--red-500)" },
+  { k: "medio", label: "Medio", color: "var(--amber-500)" },
+  { k: "bajo", label: "Bajo", color: "var(--green-500)" },
+] as const;
+const TABS = ["Registro de eventos", "Entrenamiento", "Simulaciones", "Alertas"] as const;
+type Tab = typeof TABS[number];
 
-/** Inicio: panel territorial compacto. Todas las cifras vienen de la base local; si faltan datos se dice. */
+function ago(iso: string, now: number): string {
+  const s = Math.max(0, (now - new Date(iso).getTime()) / 1000);
+  if (s < 60) return "Hace un momento";
+  if (s < 3600) return `Hace ${Math.round(s / 60)} min`;
+  if (s < 86400) return `Hace ${Math.round(s / 3600)} h`;
+  return `Hace ${Math.round(s / 86400)} d`;
+}
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" });
+const sum = (o: Record<string, number> | undefined) => Object.values(o ?? {}).reduce((a, b) => a + b, 0);
+
+function Donut({ parts, total }: { parts: { value: number; color: string }[]; total: number }) {
+  const r = 52, c = 2 * Math.PI * r;
+  let off = 0;
+  return (
+    <svg viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="Distribución de alertas por nivel">
+      <circle cx="70" cy="70" r={r} fill="none" stroke="var(--gray-100)" strokeWidth="12" />
+      {total > 0 && parts.map((p, i) => {
+        const len = (p.value / total) * c;
+        const el = <circle key={i} cx="70" cy="70" r={r} fill="none" stroke={p.color} strokeWidth="12"
+          strokeDasharray={`${len} ${c - len}`} strokeDashoffset={-off} transform="rotate(-90 70 70)" strokeLinecap="butt" />;
+        off += len;
+        return el;
+      })}
+      <text x="70" y="68" textAnchor="middle" fontSize="28" fontWeight="650" fill="var(--text-strong)">{total}</text>
+      <text x="70" y="88" textAnchor="middle" fontSize="11" fill="var(--text-muted)">alertas</text>
+    </svg>
+  );
+}
+
+/** Inicio: panel territorial. Todas las cifras vienen del sistema; si faltan datos, se muestra un estado vacío. */
 export function HomePage() {
   const dash = useApi<Dashboard>("/api/dashboard");
+  const ov = useApi<Overview>("/api/neurocore/overview");
   const layers = useApi<Layer[]>("/api/neurodata/layers");
   const alertsGeo = useApi<GeoJSON.FeatureCollection>("/api/alerts/geojson");
-  const latest = useApi<Alert[]>("/api/alerts?limit=5");
-  const visible = useMemo(() => new Set((layers.data ?? []).map((l) => l.record_id)), [layers.data]);
-  const d = dash.data;
+  const latest = useApi<Alert[]>("/api/alerts?limit=6");
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("Registro de eventos");
+  const [now, setNow] = useState(() => Date.now());
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    if (!layersOpen) return;
+    const close = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setLayersOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [layersOpen]);
 
-  const modCounts = useMemo(() => {
-    const c: Record<string, number> = { operativo: 0, parcial: 0, en_desarrollo: 0 };
-    d?.modules.forEach((m) => { c[m.status] = (c[m.status] ?? 0) + 1; });
-    return c;
-  }, [d]);
-  const nMods = d?.modules.length ?? 0;
-  const byType = Object.entries(d?.records.by_type ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
-  const maxType = Math.max(1, ...byType.map(([, n]) => n));
+  const all = layers.data ?? [];
+  const visible = useMemo(() => new Set(all.filter((l) => !hidden.has(l.record_id)).map((l) => l.record_id)), [all, hidden]);
+  const d = dash.data;
+  const o = ov.data;
+  const runs = o?.actividad_reciente ?? [];
+  const realDatasets = Object.values(o?.datasets.por_tipo ?? {}).reduce((a, t) => a + t.reales, 0);
+  const simDatasets = Object.values(o?.datasets.por_tipo ?? {}).reduce((a, t) => a + t.simulados, 0);
+  const nModels = sum(o?.modelos.por_estado);
+  const job = o?.recursos.trabajo_en_curso;
+  const maxDur = Math.max(1, ...runs.map((r) => r.duracion_s ?? 0));
+
+  const rows: { t: string; color: string; text: string }[] = (() => {
+    if (tab === "Registro de eventos") return (d?.recent_activity ?? []).map((a) => ({ t: a.at, color: a.success ? "var(--green-500)" : "var(--red-500)",
+      text: `${a.action.replaceAll("_", " ")}${a.target_type ? ` · ${a.target_type}` : ""}${a.success ? "" : " (fallido)"}` }));
+    const runRow = (r: RunRow) => ({ t: r.inicio, color: r.estado === "ok" ? "var(--green-500)" : r.estado === "error" ? "var(--red-500)" : "var(--tech-400)",
+      text: `${r.tipo.replaceAll("_", " ")} · ${r.modulo} · ${r.estado}${r.duracion_s != null ? ` · ${r.duracion_s} s` : ""}` });
+    if (tab === "Entrenamiento") return runs.filter((r) => r.modulo === "neurotraining" || r.tipo.includes("entren")).map(runRow);
+    if (tab === "Simulaciones") return runs.filter((r) => ["simulator", "neuro3d", "simulation"].includes(r.modulo)).map(runRow);
+    return (latest.data ?? []).map((a) => ({ t: a.created_at, color: a.level === "alto" ? "var(--red-500)" : a.level === "medio" ? "var(--amber-500)" : "var(--green-500)",
+      text: `Alerta experimental: ${a.title}${a.is_simulated ? " (SIMULADA)" : ""}` }));
+  })();
 
   return (
     <div className="stack">
-      <div className="home-head">
-        <div>
-          <p className="eyebrow">Panel territorial · Perú</p>
-          <h1>Inicio</h1>
+      <ErrorText error={dash.error ?? ov.error} />
+
+      <div className="kpi-row">
+        <div className="card kpi-tile">
+          <span className="kpi-icon"><Icon name="data" size={26} /></span>
+          <div><div className="kpi-name">Datasets</div><div className="kpi">{o ? realDatasets + simDatasets : "—"}</div>
+            <div className="kpi-sub">{o ? `${realDatasets} reales · ${simDatasets} simulados` : "Cargando…"}</div></div>
         </div>
-        {d && (
-          <div className="row">
-            <span className="chip"><span className={`dot ${modCounts.operativo === nMods ? "ok" : "warn"}`} />
-              {modCounts.operativo}/{nMods} módulos operativos</span>
-            <span className="chip"><span className="dot ok" />{d.sources.length} fuentes</span>
-            <span className="chip"><span className={`dot ${(d.alerts.by_status.no_validada ?? 0) > 0 ? "warn" : "ok"}`} />
-              {d.alerts.by_status.no_validada ?? 0} alertas sin validar</span>
-          </div>
-        )}
+        <div className="card kpi-tile">
+          <span className="kpi-icon"><Icon name="chart" size={26} /></span>
+          <div><div className="kpi-name">Experimentos</div><div className="kpi">{o ? o.validacion_cientifica.experimentos : "—"}</div>
+            <div className="kpi-sub">Validación científica</div></div>
+        </div>
+        <div className="card kpi-tile">
+          <span className="kpi-icon"><Icon name="cube" size={26} /></span>
+          <div><div className="kpi-name">Modelos</div><div className="kpi">{o ? nModels : "—"}</div>
+            <div className="kpi-sub">{o ? `${o.modelos.validados} validados` : "Cargando…"}</div></div>
+        </div>
+        <div className="card kpi-tile">
+          <span className="kpi-icon"><Icon name="settings" size={26} /></span>
+          <div><div className="kpi-name">Procesamiento</div><div className="kpi kpi-sm">{!o ? "—" : job ? "En curso" : "Libre"}</div>
+            <div className="kpi-sub">{o ? (job ? job.nombre : <><span className="live-dot" /> RAM libre {o.recursos.ram_disponible_gb} de {o.recursos.ram_total_gb} GB</>) : "Cargando…"}</div></div>
+        </div>
+        <div className="card kpi-spark" title="Duración de las últimas ejecuciones registradas (segundos)">
+          <div className="kpi-name">Últimas ejecuciones</div>
+          {runs.length === 0 ? <p className="small muted" style={{ margin: 0 }}>Sin ejecuciones registradas.</p> : (
+            <svg viewBox="0 0 120 40" preserveAspectRatio="none" className="spark" aria-hidden>
+              <polyline fill="none" stroke="var(--accent)" strokeWidth="1.6"
+                points={[...runs].reverse().map((r, i, arr) => `${(i / Math.max(1, arr.length - 1)) * 120},${38 - ((r.duracion_s ?? 0) / maxDur) * 34}`).join(" ")} />
+            </svg>
+          )}
+          <div className="kpi-sub">{runs.length} ejecuciones · duración relativa</div>
+        </div>
       </div>
-
-      <ErrorText error={dash.error} />
-      {!d && dash.loading && <Loading what="indicadores" />}
-
-      {d && (
-        <div className="grid grid-4">
-          <div className="card kpi-card">
-            <div className="kpi-label">Alertas experimentales</div>
-            <div className="kpi">{d.alerts.total}</div>
-            <div className="meter" aria-hidden>
-              {(["alto", "medio", "bajo"] as const).map((l) => (
-                <span key={l} style={{ width: pct(d.alerts.by_level[l] ?? 0, d.alerts.total), background: LEVEL_COLOR[l] }} />
-              ))}
-            </div>
-            <div className="kpi-sub">Alto {d.alerts.by_level.alto ?? 0} · Medio {d.alerts.by_level.medio ?? 0} · Bajo {d.alerts.by_level.bajo ?? 0}</div>
-          </div>
-          <div className="card kpi-card">
-            <div className="kpi-label">Seguimiento</div>
-            <div className="kpi">{(d.alerts.by_status.no_validada ?? 0) + (d.alerts.by_status.en_revision ?? 0)}</div>
-            <div className="kpi-sub">Sin validar {d.alerts.by_status.no_validada ?? 0} · En revisión {d.alerts.by_status.en_revision ?? 0}</div>
-          </div>
-          <div className="card kpi-card">
-            <div className="kpi-label">Registros de datos</div>
-            <div className="kpi">{d.records.total}</div>
-            <div className="meter" aria-hidden>
-              <span style={{ width: pct(d.records.real, d.records.total), background: "var(--accent)" }} />
-              <span style={{ width: pct(d.records.simulated, d.records.total), background: "var(--amber-500)" }} />
-            </div>
-            <div className="kpi-sub">Reales {d.records.real} · Simulados {d.records.simulated}</div>
-          </div>
-          <div className="card kpi-card">
-            <div className="kpi-label">Módulos</div>
-            <div className="kpi">{nMods}</div>
-            <div className="meter" aria-hidden>
-              {Object.keys(MOD_TXT).map((k) => <span key={k} style={{ width: pct(modCounts[k] ?? 0, nMods), background: MOD_COLOR[k] }} />)}
-            </div>
-            <div className="kpi-sub">{Object.keys(MOD_TXT).map((k) => `${MOD_TXT[k]} ${modCounts[k] ?? 0}`).join(" · ")}</div>
-          </div>
-        </div>
-      )}
 
       <div className="home-main">
         <div className="card home-map">
           <div className="card-head">
-            <h2>Mapa territorial</h2>
-            <a href="#/mapa" className="link-accent">Abrir mapa completo →</a>
+            <h2 className="title-icon"><Icon name="pin" size={20} /> Mapa Territorial – Perú</h2>
+            <div className="row" style={{ flexWrap: "nowrap" }}>
+              <div className="dropdown" ref={menuRef}>
+                <button className="pill-btn" onClick={() => setLayersOpen((v) => !v)} aria-expanded={layersOpen}>
+                  <Icon name="layers" size={15} /> Capas <Icon name="chevron" size={13} />
+                </button>
+                {layersOpen && (
+                  <div className="dropdown-menu" role="menu">
+                    {all.length === 0 && <p className="small muted" style={{ margin: 6 }}>No hay capas cargadas.</p>}
+                    {all.map((l) => (
+                      <label key={l.record_id} className="dropdown-item">
+                        <input type="checkbox" checked={!hidden.has(l.record_id)} onChange={() => setHidden((h) => {
+                          const n = new Set(h); if (n.has(l.record_id)) n.delete(l.record_id); else n.add(l.record_id); return n; })} />
+                        <span>{l.title}</span>{l.is_simulated && <span className="badge badge-sim">SIM</span>}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <a className="pill-btn" href="#/mapa" aria-label="Abrir mapa completo" title="Mapa completo"><Icon name="fullscreen" size={15} /></a>
+            </div>
           </div>
-          <Suspense fallback={<Loading what="mapa" />}>
-            <TerritorialMap compact layers={layers.data ?? []} visible={visible} alerts={alertsGeo.data} />
-          </Suspense>
-          <p className="small muted" style={{ margin: "8px 4px 0" }}>
-            {layers.data ? `${layers.data.length} capas de NEURODATA` : "Cargando capas…"} ·{" "}
-            {alertsGeo.data ? `${alertsGeo.data.features.length} alertas georreferenciadas` : "…"}. Solo se dibujan datos registrados.
-          </p>
+          <div className="map-stage">
+            <Suspense fallback={<Loading what="mapa" />}>
+              <TerritorialMap compact layers={all} visible={visible} alerts={alertsGeo.data} />
+            </Suspense>
+            <div className="map-overlay map-legend">
+              {LEVELS.map((l) => <div key={l.k}><span className="legend-dot" style={{ background: l.color }} />Alerta {l.label.toLowerCase()}</div>)}
+              <div><span className="legend-dot" style={{ background: "var(--tech-400)" }} />Registros de datos</div>
+            </div>
+            <div className="map-overlay map-info">
+              <div><Icon name="geo" size={18} /><span><small>Área analizada</small>Perú</span></div>
+              <div><Icon name="layers" size={18} /><span><small>Capas visibles</small>{visible.size} de {all.length}</span></div>
+              <div><Icon name="clock" size={18} /><span><small>Última actividad</small>{d?.recent_activity[0] ? fmtDate(d.recent_activity[0].at) : "—"}</span></div>
+            </div>
+          </div>
         </div>
 
         <div className="home-side">
           <div className="card">
-            <div className="card-head"><h2>Seguimiento de alertas</h2><a href="#/alertas" className="link-accent">Ver todas →</a></div>
-            <ErrorText error={latest.error} />
-            {latest.loading && !latest.data && <Loading what="alertas" />}
-            {latest.data && latest.data.length === 0 && (
-              <EmptyState title="Sin alertas registradas" icon="alert">Las alertas experimentales aparecerán aquí con su estado de validación.</EmptyState>
+            <div className="card-head"><h2 className="title-icon"><Icon name="shield" size={20} /> Alertas por nivel</h2>
+              <a href="#/alertas" className="link-accent">Ver →</a></div>
+            {!d ? <Loading what="alertas" /> : d.alerts.total === 0 ? (
+              <EmptyState title="Sin alertas registradas" icon="alert">Las alertas experimentales aparecerán aquí con su nivel y estado de validación.</EmptyState>
+            ) : (
+              <div className="donut-row">
+                <Donut total={d.alerts.total} parts={LEVELS.map((l) => ({ value: d.alerts.by_level[l.k] ?? 0, color: l.color }))} />
+                <ul className="donut-legend">{LEVELS.map((l) => (
+                  <li key={l.k}><span className="legend-dot sq" style={{ background: l.color }} />{l.label}
+                    <strong>{(((d.alerts.by_level[l.k] ?? 0) / d.alerts.total) * 100).toFixed(1)}%</strong></li>
+                ))}</ul>
+              </div>
             )}
-            {latest.data && latest.data.length > 0 && (
-              <ul className="feed">{latest.data.map((a) => (
-                <li key={a.id}>
-                  <div className="feed-main">
-                    <div className="feed-title">{a.title}</div>
-                    <div className="feed-meta">{fmtDate(a.created_at)} · {STATUS_TXT[a.validation_status] ?? a.validation_status}
-                      {a.is_simulated ? " · SIMULADA" : ""}</div>
-                  </div>
-                  <LevelBadge level={a.level} />
-                </li>
-              ))}</ul>
-            )}
+            {d && d.alerts.total > 0 && <p className="small muted" style={{ margin: "8px 0 0" }}>Experimentales: no son avisos oficiales. Sin validar: {d.alerts.by_status.no_validada ?? 0}.</p>}
           </div>
 
           <div className="card">
-            <h2>Actividad reciente</h2>
+            <div className="card-head"><h2 className="title-icon"><Icon name="bolt" size={20} /> Actividad reciente</h2>
+              <a href="#/neurocore" className="link-accent">Ver todo →</a></div>
             {d && d.recent_activity.length === 0 && <p className="muted small">Sin actividad registrada.</p>}
-            {d && d.recent_activity.length > 0 && (
-              <ul className="feed">{d.recent_activity.slice(0, 6).map((a, i) => (
-                <li key={i}>
-                  <span className={`feed-dot${a.success ? "" : " fail"}`} />
-                  <div className="feed-main">
-                    <div className="feed-title">{a.action.replaceAll("_", " ")}{a.success ? "" : " (fallido)"}</div>
-                    <div className="feed-meta">{fmtDate(a.at)}{a.target_type ? ` · ${a.target_type}` : ""}</div>
-                  </div>
-                </li>
-              ))}</ul>
-            )}
+            <ul className="feed">{d?.recent_activity.slice(0, 4).map((a, i) => (
+              <li key={i}>
+                <span className={`feed-dot${a.success ? "" : " fail"}`} style={{ marginTop: 5 }} />
+                <div className="feed-main"><div className="feed-title">{a.action.replaceAll("_", " ")}{a.target_type ? ` · ${a.target_type}` : ""}</div></div>
+                <span className="feed-meta" style={{ whiteSpace: "nowrap" }}>{ago(a.at, now)}</span>
+              </li>
+            ))}</ul>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-3">
-        <div className="card">
-          <h2>Datos por tipo</h2>
-          {d && byType.length === 0 && <p className="muted small">Aún no hay datos cargados en NEURODATA.</p>}
-          <div className="bars">{byType.map(([t, n]) => (
-            <div key={t} className="bar-row">
-              <span>{t.replaceAll("_", " ")}</span><span className="muted">{n}</span>
-              <div className="meter"><span style={{ width: `${(100 * n) / maxType}%`, background: "var(--teal-500)" }} /></div>
+      <div className="card tabs-card">
+        <div className="tabs" role="tablist">
+          {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>{t}</button>)}
+        </div>
+        <div className="tabs-body">
+          <ul className="event-list">
+            {rows.length === 0 && <li className="muted">Sin registros en esta categoría.</li>}
+            {rows.slice(0, 5).map((r, i) => (
+              <li key={i}><span className="legend-dot" style={{ background: r.color }} /><span className="ev-time">{hhmm(r.t)}</span><span className="ev-text">{r.text}</span></li>
+            ))}
+          </ul>
+          {runs.length > 0 && (
+            <div className="bars-v" title="Duración de las últimas ejecuciones (más antigua a la izquierda)" aria-hidden>
+              {[...runs].reverse().map((r) => <span key={r.id} style={{ height: `${Math.max(6, ((r.duracion_s ?? 0) / maxDur) * 100)}%` }} />)}
             </div>
-          ))}</div>
-        </div>
-        <div className="card">
-          <h2>Fuentes de datos</h2>
-          {d && d.sources.length === 0 && <p className="muted small">Ninguna fuente registrada todavía.</p>}
-          <ul className="feed">{d?.sources.slice(0, 5).map((s) => (
-            <li key={s.name}><div className="feed-main"><div className="feed-title">{s.name}</div>
-              <div className="feed-meta">{s.kind} · licencia: {s.license}</div></div></li>
-          ))}</ul>
-          {d && d.sources.length > 5 && <a href="#/neurodata" className="link-accent">+{d.sources.length - 5} fuentes más →</a>}
-        </div>
-        <div className="card">
-          <h2>Accesos rápidos</h2>
-          <div className="quick">{QUICK.map(([href, label]) => <a key={href} href={href}>{label}</a>)}</div>
-          <p className="small muted" style={{ marginTop: 12, marginBottom: 0 }}>
-            Las alertas y predicciones son experimentales: no sustituyen a INDECI, COEN ni a las autoridades competentes.
-          </p>
+          )}
         </div>
       </div>
     </div>

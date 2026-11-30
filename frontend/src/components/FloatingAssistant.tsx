@@ -54,6 +54,8 @@ export function FloatingAssistant({ route }: { route: string }) {
   const [voiceOn, setVoiceOn] = useState(true);
   const [volume, setVolume] = useState(0.9);
   const [consent, setConsent] = useState(() => { try { return sessionStorage.getItem(CONSENT_KEY) === "si"; } catch { return false; } });
+  const [hint, setHint] = useState(() => { try { return sessionStorage.getItem("neurovoice_hint") === "no"; } catch { return false; } });
+  const dismissHint = () => { setHint(true); try { sessionStorage.setItem("neurovoice_hint", "no"); } catch { /* opcional */ } };
   const recRef = useRef<Rec | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const Ctor = getRec();
@@ -150,9 +152,15 @@ export function FloatingAssistant({ route }: { route: string }) {
           </div>
         </section>
       )}
-      <button className={`assistant-fab${state === "escuchando" ? " listening" : ""}`} onClick={() => setOpen((o) => !o)}
+      {!open && !hint && <div className="voice-hint" role="note">¿En qué puedo ayudarte?
+        <button onClick={dismissHint} aria-label="Ocultar sugerencia"><Icon name="close" size={12} /></button></div>}
+      <button className={`assistant-fab voice-pill${state === "escuchando" ? " listening" : ""}${open ? " is-open" : ""}`}
+        onClick={() => setOpen((o) => !o)}
         aria-label={open ? "Cerrar asistente NEUROVOICE" : "Abrir asistente NEUROVOICE"} aria-expanded={open}>
-        <Icon name={open ? "close" : "voice"} />
+        <span className="voice-orb"><Icon name={open ? "close" : "mic"} /></span>
+        <span className={`voice-wave${state === "escuchando" || state === "respondiendo" ? " live" : ""}`} aria-hidden>
+          <i /><i /><i /><i /><i /><i /><i /><i /><i />
+        </span>
       </button>
     </>
   );
