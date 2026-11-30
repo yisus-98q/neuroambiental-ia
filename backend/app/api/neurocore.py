@@ -101,9 +101,19 @@ def overview(_: User = Depends(get_current_user), db: Session = Depends(get_db))
         "actividad_reciente": recent,
         "recursos": {**hardware.snapshot(), "trabajo_en_curso": jobs.current()},
         "validacion_externa": _external_summary(db),
+        "integraciones": _integrations(),
         "nota": "Un módulo «registrado» no es un módulo operativo: el estado se calcula con sus capacidades implementadas.",
     }
 
+
+
+def _integrations() -> dict:
+    """Integraciones externas declaradas (sin llamadas de red: el estado en vivo está en /api/supabase/status)."""
+    from app.integrations.supabase.client import check_config
+
+    cfg = check_config()
+    return {"supabase": {"configurado": cfg.configured, "config_valida": cfg.valid, "host": cfg.host,
+                         "rol": "réplica central, Storage y Voice Notes; la base local sigue siendo la fuente de verdad"}}
 
 
 def _external_summary(db: Session) -> dict | None:

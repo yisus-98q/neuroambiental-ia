@@ -21,6 +21,8 @@ WRITE_FOR_READER = {
     ("POST", "/api/auth/logout"), ("POST", "/api/neurovoice/chat"), ("POST", "/api/neurocore/interpret"),
     # NEURO 3D SIMULATOR: cálculos de solo lectura (no escriben en la base ni en disco).
     ("POST", "/api/simulator/parameters/validate"), ("POST", "/api/simulator/terrain/check"),
+    # Voice Notes: cada usuario crea sus propias notas (solo las ve él y el administrador).
+    ("POST", "/api/voice-notes"),
 }
 FAKE_ID = "0" * 32
 

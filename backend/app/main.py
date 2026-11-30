@@ -25,9 +25,11 @@ from app.api import (
     neurovoice,
     simulation,
     simulator,
+    supabase,
     system,
     terrain,
     territories,
+    voicenotes,
 )
 from app.core.config import settings
 
@@ -73,7 +75,7 @@ def create_app() -> FastAPI:
 
     for module in (system, auth, neurocore, neurodata, alerts, biodiversity, environmental, neurotraining, neuroprediction, neurovision,
                    neuro3d, simulation, simulator, terrain, construction, disasters, validation,
-                   neurovoice, territories):
+                   neurovoice, territories, voicenotes, supabase):
         app.include_router(module.router)
 
     _mount_frontend(app)

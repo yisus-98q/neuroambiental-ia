@@ -56,6 +56,11 @@ class Settings:
         )
     )
 
+    # Supabase (opcional). La clave secreta solo vive en el backend; nunca se envía al navegador.
+    supabase_url: str = field(default_factory=lambda: os.environ.get("SUPABASE_URL", "").strip().rstrip("/"))
+    supabase_secret_key: str = field(default_factory=lambda: os.environ.get("SUPABASE_SECRET_KEY", "").strip())
+    supabase_timeout_s: int = field(default_factory=lambda: _int("SUPABASE_TIMEOUT_S", 20))
+
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
