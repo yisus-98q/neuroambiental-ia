@@ -1,0 +1,173 @@
+"""NEURO AGENT CORE · Orquestador: ciclo del agente con plan de varios pasos, estados reales, límites y trazabilidad.
+
+Ciclo: recibir → interpretar (red neuronal local) → planificar (dividir en pasos) → verificar permisos →
+confirmar si el paso modifica algo → ejecutar herramienta registrada → observar resultado → continuar o detenerse
+→ informar. Límites: MAX_STEPS pasos por orden, sin reintentos automáticos de acciones que modifican, y una
+confirmación caduca a los PENDING_TTL_S segundos. El agente nunca se autoriza a sí mismo.
+"""
+from __future__ import annotations
+
+import re
+import secrets
+import threading
+import time
+from datetime import UTC, datetime
+
+from sqlalchemy.orm import Session
+
+from app.models import User
+from app.models.agent import AgentExecution
+from app.modules.neurovoice import agent as ag
+from app.modules.neurovoice.providers import active_provider
+
+MAX_STEPS = 4
+PENDING_TTL_S = 120
+STATES = ("IDLE", "LISTENING", "INTERPRETING", "PLANNING", "WAITING_CONFIRMATION", "EXECUTING", "OBSERVING",
+          "RETRYING", "COMPLETED", "FAILED", "CANCELLED")
+
+_SPLIT = re.compile(r"\s*(?:;|\.\s+(?:luego|despues|después|tambien|también)\s*,?|,?\s+y\s+(?:luego|despues|después|tambien|también|ademas|además)\s*,?|,\s*(?:luego|despues|después)\s*,?)\s*", re.I)
+_WAKE = re.compile(r"^\s*(?:neuro(?:voice)?|oye neuro|hey neuro)\s*[,:]?\s*", re.I)
+
+_PENDING: dict[str, dict] = {}
+_LOCK = threading.Lock()
+
+
+def split_tasks(text: str) -> list[str]:
+    text = _WAKE.sub("", text.strip())
+    parts = [p.strip(" ,.") for p in _SPLIT.split(text) if p and p.strip(" ,.")]
+    return parts[:MAX_STEPS] or [text]
+
+
+def _step(n: int, texto: str) -> dict:
+    intent, conf, top = active_provider().interpret(texto)
+    return {"n": n, "texto": texto, "intencion": intent, "confianza": round(conf, 3), "alternativas": top,
+            "herramienta": intent, "estado": "PLANNED", "respuesta": None}
+
+
+def _run_tool(db: Session, user: User, step: dict, args: dict) -> None:
+    tool = ag.TOOLS[step["herramienta"]]
+    step["estado"] = "EXECUTING"
+    t0 = time.perf_counter()
+    try:
+        r = tool.run(db, user, args)
+        step.update(estado="COMPLETED", respuesta=r.reply, accion=r.action, datos=r.data)
+    except Exception as exc:  # noqa: BLE001 - se registra y se informa; no se reintenta una acción con efectos
+        db.rollback()
+        step.update(estado="FAILED", respuesta=f"La herramienta «{tool.description}» falló: {str(exc)[:200]}")
+    step["ms"] = round((time.perf_counter() - t0) * 1000, 1)
+
+
+def _advance(db: Session, user: User, steps: list[dict], start: int) -> tuple[str, dict | None]:
+    """Ejecuta pasos desde `start`. Se detiene en el primero que requiere confirmación."""
+    from app.modules.neurovoice.service import build_reply
+    from app.neurocore.registry import registry
+    for i in range(start, len(steps)):
+        s = steps[i]
+        if s["estado"] in ("COMPLETED", "FAILED", "DENIED"):
+            continue
+        tool = ag.TOOLS.get(s["herramienta"])
+        if s["confianza"] < ag.CONFIDENCE_MIN or tool is None or tool.run is None:
+            reply, _ = build_reply(db, s["texto"], registry)   # pregunta de conocimiento: asistente de consultas
+            s.update(estado="COMPLETED", herramienta="consulta_general", respuesta=reply, delegado=True)
+            continue
+        if not ag.allowed(user, tool):
+            s.update(estado="DENIED", respuesta=f"Sin permiso para «{tool.description.lower()}»: requiere el rol {tool.min_role}.")
+            continue
+        args = tool.args(s["texto"])
+        s["args"] = args
+        if tool.confirm:
+            s["estado"] = "WAITING_CONFIRMATION"
+            s["respuesta"] = ag._confirm_text(tool, args)
+            for rest in steps[i + 1:]:
+                rest["estado"] = "WAITING"
+            pid = secrets.token_urlsafe(12)
+            with _LOCK:
+                now = time.time()
+                for k in [k for k, v in _PENDING.items() if v["expira"] < now]:
+                    _PENDING.pop(k, None)
+                _PENDING[pid] = {"usuario": user.id, "indice": i, "expira": now + PENDING_TTL_S}
+            return "WAITING_CONFIRMATION", {"id": pid, "herramienta": tool.key, "args": args, "paso": s["n"]}
+        _run_tool(db, user, s, args)
+    states = {s["estado"] for s in steps}
+    return ("FAILED" if "FAILED" in states and "COMPLETED" not in states else "COMPLETED"), None
+
+
+def _summary(steps: list[dict]) -> str:
+    return " ".join(s["respuesta"] for s in steps if s.get("respuesta"))
+
+
+def _last_action(steps: list[dict]) -> dict | None:
+    acts = [s.get("accion") for s in steps if s.get("accion")]
+    return acts[-1] if acts else None
+
+
+def _save(db: Session, ex: AgentExecution, steps: list[dict], state: str, t0: float) -> None:
+    ex.plan = [{k: v for k, v in s.items() if k != "datos"} for s in steps]
+    ex.state = state
+    ex.duration_ms = round((time.perf_counter() - t0) * 1000, 1)
+    if state in ("COMPLETED", "FAILED", "CANCELLED"):
+        ex.finished_at = datetime.now(UTC)
+    db.add(ex)
+    db.commit()
+
+
+def run(db: Session, user: User, text: str) -> dict:
+    t0 = time.perf_counter()
+    steps = [_step(i + 1, t) for i, t in enumerate(split_tasks(text))]
+    ex = AgentExecution(user_id=user.id, request=text[:2000], provider=active_provider().key, state="PLANNING")
+    state, pending = _advance(db, user, steps, 0)
+    _save(db, ex, steps, state, t0)
+    if pending:
+        with _LOCK:
+            _PENDING[pending["id"]]["ejecucion"] = ex.id
+    return _response(ex, steps, state, pending)
+
+
+def confirm(db: Session, user: User, pid: str, accept: bool = True) -> dict:
+    with _LOCK:
+        p = _PENDING.get(pid)
+        if not p or p["usuario"] != user.id or p["expira"] < time.time() or "ejecucion" not in p:
+            return {"ok": False, "estado": "FAILED", "reply": "Esa confirmación ya no es válida (caducó o no es suya). Repita la orden."}
+        _PENDING.pop(pid)
+    ex = db.get(AgentExecution, p["ejecucion"])
+    if ex is None:
+        return {"ok": False, "estado": "FAILED", "reply": "No encontré la ejecución pendiente."}
+    t0 = time.perf_counter()
+    steps = list(ex.plan or [])
+    i = p["indice"]
+    if not accept:
+        for s in steps[i:]:
+            s["estado"] = "CANCELLED"
+        steps[i]["respuesta"] = "Acción cancelada por el usuario."
+        _save(db, ex, steps, "CANCELLED", t0)
+        return {"ok": True, **_response(ex, steps, "CANCELLED", None)}
+    tool = ag.TOOLS[steps[i]["herramienta"]]
+    if not ag.allowed(user, tool):     # el permiso se vuelve a comprobar al ejecutar
+        steps[i].update(estado="DENIED", respuesta="Sin permiso para esa acción.")
+        _save(db, ex, steps, "FAILED", t0)
+        return {"ok": False, **_response(ex, steps, "FAILED", None)}
+    _run_tool(db, user, steps[i], steps[i].get("args") or {})
+    for s in steps[i + 1:]:
+        s["estado"] = "PLANNED"
+    state, pending = _advance(db, user, steps, i + 1)
+    _save(db, ex, steps, state, t0)
+    if pending:
+        with _LOCK:
+            _PENDING[pending["id"]]["ejecucion"] = ex.id
+    return {"ok": steps[i]["estado"] == "COMPLETED", "herramienta": tool.key, **_response(ex, steps, state, pending)}
+
+
+def _response(ex: AgentExecution, steps: list[dict], state: str, pending: dict | None) -> dict:
+    first = steps[0]
+    out = {"ejecucion_id": ex.id, "estado": state, "proveedor": ex.provider, "pasos": steps,
+           "reply": _summary(steps), "accion": _last_action(steps), "pendiente": pending,
+           # compatibilidad: campos del primer paso
+           "intencion": first["intencion"], "confianza": first["confianza"], "metodo": active_provider().method}
+    if len(steps) == 1:
+        if first.get("delegado"):
+            out["delegado"] = True
+        if first["estado"] == "DENIED":
+            out["denegado"] = True
+    if pending is None:
+        out.pop("pendiente")
+    return out

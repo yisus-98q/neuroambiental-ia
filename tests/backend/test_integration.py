@@ -25,6 +25,8 @@ WRITE_FOR_READER = {
     ("POST", "/api/voice-notes"),
     # Modo Analítica e Investigación: el lector puede pedirlo, pero el servidor lo rechaza con 403 por su rol.
     ("POST", "/api/lab/settings"),
+    # Agente NEUROVOICE: cualquier usuario puede pedir; cada herramienta verifica su rol en el servidor.
+    ("POST", "/api/neurovoice/agent"), ("POST", "/api/neurovoice/agent/confirm"),
 }
 FAKE_ID = "0" * 32
 

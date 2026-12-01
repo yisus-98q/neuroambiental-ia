@@ -638,3 +638,17 @@ canvas { border-radius: inherit; }
 :root[data-theme="dark"] .maplibregl-ctrl-attrib { background: rgba(0,0,0,.45) !important; color: rgba(255,255,255,.75); border-radius: 12px; }
 :root[data-theme="dark"] .maplibregl-ctrl-attrib a { color: #8fe0b0; }
 .maplibregl-popup-content { border-radius: 14px !important; }
+/* ---------- NEURO AGENT CORE: plan y confirmación en el asistente ---------- */
+.agent-plan { margin-top: 8px; font-size: .76rem; white-space: normal; }
+.agent-plan summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.agent-plan ol { margin: 6px 0 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.agent-plan li { display: flex; align-items: center; gap: 8px; animation: rise .3s var(--ease) both; }
+.step-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.4); flex-shrink: 0; }
+.step-dot.s-completed { background: var(--accent); box-shadow: 0 0 6px rgba(143,224,176,.6); }
+.step-dot.s-failed, .step-dot.s-denied { background: var(--red-500); }
+.step-dot.s-waiting_confirmation { background: var(--amber-500); animation: pulse 1.4s ease-in-out infinite; }
+.step-dot.s-cancelled, .step-dot.s-waiting { background: rgba(255,255,255,.25); }
+.step-tool { flex: 1; text-transform: capitalize; }
+.step-state { color: var(--text-muted); }
+.step-conf { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.agent-confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 2px; animation: rise .25s var(--ease) both; }

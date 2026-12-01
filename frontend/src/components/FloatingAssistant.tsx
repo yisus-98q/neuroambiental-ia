@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { activeContext } from "../services/activeContext";
 import { post } from "../services/api";
+import { loadResearch } from "../services/research";
 import { Icon } from "./Icon";
 
 /* Asistente flotante NEUROVOICE IA (Fase 5 de NEUROAMBIENTAL IA 2.0).
@@ -32,9 +33,17 @@ const LANGS = [
   { code: "qu", label: "Quechua (sin voz disponible)", ok: false },
   { code: "ay", label: "Aimara (sin voz disponible)", ok: false },
 ];
-type State = "inactivo" | "escuchando" | "procesando" | "respondiendo";
-const STATE_LABEL: Record<State, string> = { inactivo: "Listo", escuchando: "Escuchando…", procesando: "Consultando datos reales…", respondiendo: "Respondiendo…" };
-interface Msg { role: "usuario" | "asistente"; content: string }
+type State = "inactivo" | "escuchando" | "procesando" | "respondiendo" | "confirmar";
+const STATE_LABEL: Record<State, string> = { inactivo: "Listo", escuchando: "Escuchando…", procesando: "Interpretando y ejecutando…",
+  respondiendo: "Respondiendo…", confirmar: "Esperando su confirmación" };
+interface Step { n: number; texto: string; herramienta: string; estado: string; confianza: number; respuesta: string | null; delegado?: boolean }
+interface AgentOut { estado: string; reply: string; pasos: Step[]; accion: { tipo: string; ruta?: string } | null;
+  pendiente?: { id: string; herramienta: string }; ok?: boolean }
+interface Msg { role: "usuario" | "asistente"; content: string; pasos?: Step[]; estado?: string }
+const STEP_LABEL: Record<string, string> = { COMPLETED: "hecho", FAILED: "falló", DENIED: "sin permiso", WAITING_CONFIRMATION: "confirmar",
+  WAITING: "en espera", CANCELLED: "cancelado", PLANNED: "planificado", EXECUTING: "ejecutando" };
+const YES = /^(si|sí|confirmo|confirmar|hazlo|adelante|ok|dale|de acuerdo)/i;
+const NO = /^(no|cancela|cancelar|detente|para|olvidalo|olvídalo)/i;
 
 export function moduleFromRoute(route: string): string | null {
   if (route.startsWith("/modulo/")) return route.slice("/modulo/".length);
@@ -47,9 +56,9 @@ export function FloatingAssistant({ route }: { route: string }) {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
-  const [conv, setConv] = useState<string | null>(null);
   const [state, setState] = useState<State>("inactivo");
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
   const [lang, setLang] = useState("es-PE");
   const [voiceOn, setVoiceOn] = useState(true);
   const [volume, setVolume] = useState(0.9);
@@ -66,26 +75,41 @@ export function FloatingAssistant({ route }: { route: string }) {
   useEffect(() => () => { recRef.current?.abort(); if (tts) window.speechSynthesis.cancel(); }, [tts]);
   useEffect(() => { bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight }); }, [msgs, state]);
 
-  function speak(content: string) {
-    if (!tts || !voiceOn || !langOk) { setState("inactivo"); return; }
+  function speak(content: string, after: State = "inactivo") {
+    if (!tts || !voiceOn || !langOk) { setState(after); return; }
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(content);
     u.lang = lang; u.volume = volume;
-    u.onend = () => setState("inactivo"); u.onerror = () => setState("inactivo");
+    u.onend = () => setState(after); u.onerror = () => setState(after);
     setState("respondiendo");
     window.speechSynthesis.speak(u);
   }
 
+  function handle(r: AgentOut) {
+    setMsgs((m) => [...m, { role: "asistente", content: r.reply, pasos: r.pasos, estado: r.estado }]);
+    if (r.accion?.tipo === "navegar" && r.accion.ruta) window.location.hash = `#${r.accion.ruta}`;
+    if (r.pasos?.some((p) => p.herramienta === "modo_investigacion" && p.estado === "COMPLETED")) void loadResearch(true);
+    setPending(r.pendiente?.id ?? null);
+    if (r.pendiente) { setState("confirmar"); speak(r.reply, "confirmar"); } else speak(r.reply);
+  }
+
+  async function decide(accept: boolean) {
+    if (!pending) return;
+    const id = pending;
+    setPending(null); setState("procesando"); setError(null);
+    setMsgs((m) => [...m, { role: "usuario", content: accept ? "Confirmo" : "Cancelar" }]);
+    try { handle(await post<AgentOut>("/api/neurovoice/agent/confirm", { id, aceptar: accept })); }
+    catch (e) { setError((e as Error).message); setState("inactivo"); }
+  }
+
   async function ask(message: string) {
     if (!message.trim()) return;
-    setError(null); setMsgs((m) => [...m, { role: "usuario", content: message }]); setText(""); setState("procesando");
+    if (pending && YES.test(message.trim())) { setText(""); return decide(true); }
+    if (pending && NO.test(message.trim())) { setText(""); return decide(false); }
+    setError(null); setMsgs((m) => [...m, { role: "usuario", content: message }]); setText(""); setState("procesando"); setPending(null);
     try {
-      const r = await post<{ conversation_id: string; reply: string }>("/api/neurovoice/chat",
-        { message, conversation_id: conv, context_module: ctx,
-          context_ref: ctx === "simulator" ? activeContext.get() ?? undefined : undefined });
-      setConv(r.conversation_id);
-      setMsgs((m) => [...m, { role: "asistente", content: r.reply }]);
-      speak(r.reply);
+      handle(await post<AgentOut>("/api/neurovoice/agent",
+        { message, context_module: ctx, context_ref: ctx === "simulator" ? activeContext.get() ?? undefined : undefined }));
     } catch (e) { setError((e as Error).message); setState("inactivo"); }
   }
 
@@ -126,7 +150,29 @@ export function FloatingAssistant({ route }: { route: string }) {
               <p className="small muted" style={{ margin: 0 }}>Pregunte por alertas, datasets, modelos, validaciones o el módulo que está viendo
                 («explícame esto»). Respondo solo con datos registrados en el sistema; si no hay datos, lo digo.</p>
             )}
-            {msgs.map((m, i) => <div key={i} className={`msg ${m.role === "usuario" ? "msg-user" : "msg-bot"}`}>{m.content}</div>)}
+            {msgs.map((m, i) => (
+              <div key={i} className={`msg ${m.role === "usuario" ? "msg-user" : "msg-bot"}`}>
+                {m.content}
+                {m.pasos && (m.pasos.length > 1 || m.pasos.some((p) => !p.delegado)) && (
+                  <details className="agent-plan" open={m.pasos.length > 1}>
+                    <summary>Plan · {m.pasos.length} paso{m.pasos.length > 1 ? "s" : ""} · {m.estado}</summary>
+                    <ol>{m.pasos.map((p) => (
+                      <li key={p.n}><span className={`step-dot s-${p.estado.toLowerCase()}`} />
+                        <span className="step-tool">{p.herramienta.replaceAll("_", " ")}</span>
+                        <span className="step-state">{STEP_LABEL[p.estado] ?? p.estado}</span>
+                        <span className="step-conf" title="Confianza de la red neuronal">{Math.round(p.confianza * 100)}%</span></li>
+                    ))}</ol>
+                  </details>
+                )}
+              </div>
+            ))}
+            {pending && (
+              <div className="agent-confirm" role="group" aria-label="Confirmar acción">
+                <button className="btn" onClick={() => decide(true)}>Confirmar</button>
+                <button className="btn btn-ghost" onClick={() => decide(false)}>Cancelar</button>
+                <span className="small muted">o diga «sí» / «no»</span>
+              </div>
+            )}
             {error && <p className="error" style={{ margin: 0 }}>{error}</p>}
           </div>
           <div className="assistant-foot">

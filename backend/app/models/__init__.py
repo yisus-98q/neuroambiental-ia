@@ -18,6 +18,7 @@ from app.models.validation import Approval, Evaluation, Experiment  # noqa: F401
 from app.models.simulator import SimScenario  # noqa: F401
 from app.models.voice import VoiceNote  # noqa: F401
 from app.models.settings import UserSetting  # noqa: F401
+from app.models.agent import AgentExecution  # noqa: F401
 
 __all__ = [
     "AIModel", "Alert", "AlertFollowup", "AuditLog", "Conversation", "ConversationMessage",
