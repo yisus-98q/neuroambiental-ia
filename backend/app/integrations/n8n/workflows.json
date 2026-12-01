@@ -1,0 +1,35 @@
+{
+  "_nota": "Registro de workflows de n8n que NEURO puede usar. Sin secretos. Un workflow solo se ejecuta si está aquí con activo=true. Para activarlo: cree en n8n un workflow con un nodo Webhook (método POST) en la ruta indicada, actívelo y cambie activo a true.",
+  "workflows": [
+    {
+      "id": "neuro-prueba",
+      "nombre": "Workflow de prueba de NEURO",
+      "descripcion": "Recibe un mensaje y responde con eco. Sirve para comprobar la conexión NEURO → n8n → NEURO.",
+      "categoria": "sistema",
+      "webhook_path": "neuro-prueba",
+      "parametros": {"mensaje": "str"},
+      "rol_minimo": "analista",
+      "riesgo": "bajo",
+      "timeout_s": 20,
+      "activo": false,
+      "version": 1,
+      "responsable": "administrador",
+      "registrado": "2026-11-30"
+    },
+    {
+      "id": "neuro-registro-datasets",
+      "nombre": "Aviso de nuevos datasets",
+      "descripcion": "Notifica cuando NEURODATA registra un dataset (no descarga ni modifica datos).",
+      "categoria": "datos",
+      "webhook_path": "neuro-registro-datasets",
+      "parametros": {"data_record_id": "str"},
+      "rol_minimo": "analista",
+      "riesgo": "bajo",
+      "timeout_s": 20,
+      "activo": false,
+      "version": 1,
+      "responsable": "administrador",
+      "registrado": "2026-11-30"
+    }
+  ]
+}

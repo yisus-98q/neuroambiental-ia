@@ -18,7 +18,7 @@ const VIEWS = [
   ["overview", "Overview", "chart"], ["datasets", "Dataset Lab", "data"], ["training", "Training Lab", "brain"],
   ["experimentos", "Experiment Manager", "activity"], ["validacion", "Validation Lab", "check"],
   ["modelos", "Model Registry", "cube"], ["notebooks", "Notebook Lab", "report"], ["voz", "Voice Notes", "mic"],
-  ["3d", "NEURO 3D Lab", "terrain"], ["informes", "Reports", "report"], ["hardware", "Hardware", "bolt"],
+  ["3d", "NEURO 3D Lab", "terrain"], ["informes", "Reports", "report"], ["automatizacion", "Automatización", "activity"], ["hardware", "Hardware", "bolt"],
 ] as const;
 
 interface RunRow { id: string; tipo: string; modulo: string; estado: string; inicio: string; duracion_s: number | null }
@@ -168,6 +168,39 @@ function HardwareView() {
   );
 }
 
+interface N8nStatus { configurado: boolean; conectado: boolean; error: string | null; clave_api: boolean; secreto_eventos: boolean;
+  workflows_registrados: number; workflows_activos: number }
+interface Wf { id: string; nombre: string; descripcion: string; categoria: string; rol_minimo: string; riesgo: string; activo: boolean; permitido: boolean }
+interface Ev { id: string; event_id: string; workflow: string; tipo: string; recibido: string }
+
+function AutomationView() {
+  const st = useApi<N8nStatus>("/api/automation/status");
+  const wf = useApi<Wf[]>("/api/automation/workflows");
+  const ev = useApi<Ev[]>("/api/automation/events?limit=20");
+  return (
+    <div className="stack">
+      <div className="card">
+        <div className="card-head"><h2>NEURO AUTOMATION · n8n</h2>
+          {st.data && <span className={`badge ${st.data.conectado ? "badge-ok" : "badge-dev"}`}>{st.data.conectado ? "conectado" : st.data.configurado ? "sin conexión" : "no configurado"}</span>}</div>
+        {st.loading && !st.data && <Loading what="estado de n8n" />}<ErrorText error={st.error} />
+        {st.data && !st.data.configurado && <p className="small muted" style={{ margin: 0 }}>Opcional. Para conectarlo, añada N8N_URL, N8N_API_KEY y N8N_WEBHOOK_SECRET al .env del servidor. Sin n8n, NEURO usa sus herramientas internas.</p>}
+        {st.data?.error && <Notice kind="danger">{st.data.error}</Notice>}
+        {st.data && <p className="small" style={{ marginBottom: 0 }}>Clave API: {st.data.clave_api ? "sí" : "no"} · Firma de eventos: {st.data.secreto_eventos ? "sí" : "no"} · Workflows: {st.data.workflows_registrados} registrados, {st.data.workflows_activos} activos</p>}
+      </div>
+      <div className="card"><h2>Workflows registrados</h2>
+        {wf.data && <div className="table-wrap"><table><thead><tr><th>Workflow</th><th>Categoría</th><th>Riesgo</th><th>Rol</th><th>Estado</th></tr></thead>
+          <tbody>{wf.data.map((w) => <tr key={w.id}><td><strong>{w.nombre}</strong><div className="small muted">{w.descripcion}</div></td><td>{w.categoria}</td><td>{w.riesgo}</td><td>{w.rol_minimo}</td>
+            <td><span className={`badge ${w.activo ? "badge-ok" : "badge-dev"}`}>{w.activo ? "activo" : "inactivo"}</span></td></tr>)}</tbody></table></div>}
+        <p className="small muted" style={{ marginBottom: 0 }}>NEURO solo ejecuta workflows de este registro y siempre con su confirmación. Pídaselo: «ejecuta el workflow de prueba».</p>
+      </div>
+      <div className="card"><h2>Eventos recibidos</h2>
+        {ev.data && ev.data.length === 0 && <p className="small muted">Ningún evento recibido. n8n debe enviarlos firmados a /api/automation/events.</p>}
+        {ev.data && ev.data.length > 0 && <ul className="feed">{ev.data.map((e) => <li key={e.id}><span className="feed-dot" /><div className="feed-main"><div className="feed-title">{e.tipo} · {e.workflow || "—"}</div><div className="feed-meta">{fmtDate(e.recibido)} · {e.event_id}</div></div></li>)}</ul>}
+      </div>
+    </div>
+  );
+}
+
 function View({ view }: { view: string }) {
   switch (view) {
     case "datasets": return <NeurodataPage />;
@@ -184,6 +217,7 @@ function View({ view }: { view: string }) {
       </div>
     );
     case "informes": return <ReportsPage />;
+    case "automatizacion": return <AutomationView />;
     case "hardware": return <HardwareView />;
     default: return <OverviewView />;
   }

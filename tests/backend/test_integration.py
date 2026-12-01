@@ -15,6 +15,8 @@ PUBLIC = {
     ("GET", "/api/neurocore"), ("GET", "/api/neurocore/modules"), ("GET", "/api/neurocore/modules/{key}"),
     ("GET", "/api/neurodata/limits"), ("GET", "/api/environmental/defaults"),
     ("GET", "/api/neurovoice/capabilities"),
+    # Webhook de n8n: no usa sesión sino firma HMAC-SHA256 (N8N_WEBHOOK_SECRET); sin firma válida responde 401.
+    ("POST", "/api/automation/events"),
 }
 # Escrituras permitidas a cualquier usuario con sesión (incluido el rol lector).
 WRITE_FOR_READER = {

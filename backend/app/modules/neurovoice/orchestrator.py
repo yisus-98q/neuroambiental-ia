@@ -75,7 +75,8 @@ def _advance(db: Session, user: User, steps: list[dict], start: int) -> tuple[st
             continue
         args = tool.args(s["texto"])
         s["args"] = args
-        if tool.confirm:
+        # n8n: si el workflow no está en el registro no hay nada que confirmar (se informa directamente)
+        if tool.confirm and not (tool.key == "n8n_ejecutar" and not args.get("workflow_id")):
             s["estado"] = "WAITING_CONFIRMATION"
             s["respuesta"] = ag._confirm_text(tool, args)
             for rest in steps[i + 1:]:

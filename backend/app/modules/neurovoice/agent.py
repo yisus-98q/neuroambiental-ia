@@ -327,6 +327,9 @@ def _confirm_text(tool: Tool, args: dict) -> str:
         return f"¿Guardo esta nota? «{args.get('texto', '')[:120]}»"
     if tool.key == "modo_investigacion":
         return f"¿{'Activo' if args.get('activar', True) else 'Desactivo'} el Modo Analítica e Investigación?"
+    if tool.key == "n8n_ejecutar":
+        return (f"¿Ejecuto en n8n el workflow «{args.get('nombre')}»?" if args.get("nombre")
+                else "No identifico el workflow en el registro. ¿Continúo para que se lo indique?")
     if tool.key == "sincronizar_supabase":
         return "¿Envío la base local a Supabase? No se borra nada; se actualizan las filas existentes."
     return f"¿Confirma: {tool.description.lower()}?"
@@ -441,4 +444,62 @@ TOOLS.update({t.key: t for t in [
         "explicame los resultados de esta simulacion", "que resulto en la simulacion", "explica la simulacion",
         "como salio la ultima simulacion", "interpreta los resultados del simulador", "que alcance tuvieron las rocas"],
         run=_explicar_simulacion, args=lambda text: {"texto": text}),
+]})
+
+
+# ───────────── Herramientas de automatización (n8n, opcional) ─────────────
+def _n8n_estado(db: Session, user: User, a: dict) -> Result:
+    from app.integrations.n8n import engine
+    st = engine.status()
+    if not st["configurado"]:
+        return Result("n8n no está configurado (N8N_URL en el .env del backend). NEURO sigue funcionando con sus "
+                      f"herramientas internas. Hay {st['workflows_registrados']} workflows registrados, ninguno ejecutable sin n8n.")
+    if not st["conectado"]:
+        return Result(f"n8n está configurado pero no responde: {st['error']}", data=st)
+    return Result(f"n8n está conectado. Workflows registrados: {st['workflows_registrados']}, activos: {st['workflows_activos']}.", data=st)
+
+
+def _n8n_listar(db: Session, user: User, a: dict) -> Result:
+    from app.integrations.n8n import engine
+    wfs = engine.registry()
+    items = "; ".join(f"{w.nombre} [{w.id}] ({'activo' if w.activo else 'inactivo'}, rol {w.rol_minimo})" for w in wfs)
+    return Result(f"Automatizaciones registradas: {items}. Solo ejecuto workflows de este registro.",
+                  data={"workflows": [w.id for w in wfs]})
+
+
+def _n8n_args(text: str) -> dict:
+    from app.integrations.n8n import engine
+    w = engine.find(norm(text))
+    return {"workflow_id": w.id if w else None, "nombre": w.nombre if w else None,
+            "parametros": {"mensaje": text[:300]} if w and "mensaje" in w.parametros else {}}
+
+
+def _n8n_ejecutar(db: Session, user: User, a: dict) -> Result:
+    from app.core.audit import audit
+    from app.integrations.n8n import engine
+    w = engine.find(a["workflow_id"]) if a.get("workflow_id") else None
+    if w is None:
+        return Result("No encontré esa automatización en el registro, así que no la ejecuto. Pídame «lista las automatizaciones».")
+    try:
+        r = engine.execute(w, a.get("parametros") or {}, user)
+    except engine.AutomationError as exc:
+        audit(db, "n8n_ejecutar", user_id=user.id, target_type="workflow", target_id=w.id, success=False,
+              details={"motivo": str(exc)[:200], "via": "neurovoice"})
+        return Result(str(exc))
+    audit(db, "n8n_ejecutar", user_id=user.id, target_type="workflow", target_id=w.id, details={"http": r["http"], "via": "neurovoice"})
+    return Result(f"Workflow «{w.nombre}» ejecutado en n8n (HTTP {r['http']}).", data=r)
+
+
+TOOLS.update({t.key: t for t in [
+    Tool("n8n_estado", "Estado de la conexión con n8n", [
+        "revisa si n8n esta conectado", "esta conectado n8n", "estado de n8n", "como esta la automatizacion",
+        "n8n funciona", "estado del motor de automatizacion"], min_role="analista", run=_n8n_estado),
+    Tool("n8n_listar", "Automatizaciones (workflows) registradas", [
+        "muestrame las automatizaciones disponibles", "que workflows hay", "lista las automatizaciones",
+        "que flujos de n8n tenemos", "automatizaciones registradas", "que workflows puedo ejecutar"],
+        min_role="analista", run=_n8n_listar),
+    Tool("n8n_ejecutar", "Ejecutar un workflow registrado de n8n", [
+        "ejecuta el workflow de prueba", "lanza la automatizacion de prueba", "corre el flujo de n8n",
+        "ejecuta la automatizacion de datasets", "dispara el workflow", "inicia la automatizacion"],
+        min_role="analista", confirm=True, run=_n8n_ejecutar, args=_n8n_args),
 ]})
