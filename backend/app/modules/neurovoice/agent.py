@@ -503,3 +503,20 @@ TOOLS.update({t.key: t for t in [
         "ejecuta la automatizacion de datasets", "dispara el workflow", "inicia la automatizacion"],
         min_role="analista", confirm=True, run=_n8n_ejecutar, args=_n8n_args),
 ]})
+
+
+# ───────────── Experiment Manager ─────────────
+def _campanas(db: Session, user: User, a: dict) -> Result:
+    from app.models.campaign import ExperimentCampaign
+    rows = db.scalars(select(ExperimentCampaign).order_by(ExperimentCampaign.created_at.desc()).limit(5)).all()
+    if not rows:
+        return Result("No hay campañas de experimentos. Se crean en NEURO LAB › Experiment Manager.",
+                      action={"tipo": "navegar", "ruta": "/lab/experimentos"})
+    items = "; ".join(f"«{c.name}» {c.status}: {c.done + c.failed}/{len(c.plan)} ({c.failed} fallidos)" for c in rows)
+    return Result(f"Campañas: {items}.", action={"tipo": "navegar", "ruta": "/lab/experimentos"})
+
+
+TOOLS["estado_campanas"] = Tool("estado_campanas", "Progreso de las campañas de experimentos", [
+    "como va la campana", "estado de los experimentos", "cuantos experimentos van", "progreso de la campana de entrenamiento",
+    "como van los entrenamientos", "revisa las campanas de experimentos", "termino la campana"],
+    min_role="analista", run=_campanas)

@@ -3,6 +3,7 @@ import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { ErrorText, Loading, Notice } from "../components/Notice";
 import { VoiceNotes } from "../components/VoiceNotes";
+import { ExperimentManager } from "../components/ExperimentManager";
 import { fmtDate } from "../services/api";
 import { setResearch, useResearch } from "../services/research";
 import { useApi } from "../services/useApi";
@@ -93,10 +94,6 @@ function ExperimentsView() {
   const runs = useApi<RunRow[]>("/api/lab/runs?limit=100");
   return (
     <div className="stack">
-      <Notice kind="info">
-        El gestor de campañas (hasta 1.000 experimentos en cola, con pausa, reanudación y checkpoints) es la siguiente etapa.
-        Por ahora se muestra el historial real de ejecuciones. Una campaña nunca ejecutará 1.000 trabajos a la vez.
-      </Notice>
       <div className="card"><h2>Historial de ejecuciones</h2>
         {runs.loading && !runs.data && <Loading />}<ErrorText error={runs.error} />{runs.data && <RunsTable rows={runs.data} />}</div>
     </div>
@@ -205,7 +202,7 @@ function View({ view }: { view: string }) {
   switch (view) {
     case "datasets": return <NeurodataPage />;
     case "training": return <TrainingCenter />;
-    case "experimentos": return <ExperimentsView />;
+    case "experimentos": return <div className="stack"><ExperimentManager /><ExperimentsView /></div>;
     case "validacion": return <ModulePage moduleKey="validation" />;
     case "modelos": return <ModelsView />;
     case "notebooks": return <NotebooksView />;

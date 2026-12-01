@@ -25,6 +25,7 @@ HELD_OUT = [
     ("busca datos sobre deslizamientos", "buscar_datasets"),
     ("prepárame una simulación de rocas", "preparar_simulacion"),
     ("explica cómo salió la simulación", "explicar_simulacion"),
+    ("¿cómo van los experimentos de la campaña?", "estado_campanas"),
 ]
 
 

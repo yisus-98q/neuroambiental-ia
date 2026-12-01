@@ -151,3 +151,76 @@ def hardware_manager(_: User = Depends(research.require_research)) -> dict:
     return {**hardware.snapshot(), "disco_total_gb": round(disk.total / hardware.GB, 1),
             "disco_libre_gb": round(disk.free / hardware.GB, 1), "trabajo_en_curso": jobs.current(),
             "gpu": None, "nota_gpu": "No se asume GPU: los cálculos usan CPU (NumPy/scikit-learn)."}
+
+
+# ───────────── Experiment Manager (NEURO AUTOEXPERIMENT ENGINE) ─────────────
+class CampaignIn(BaseModel):
+    nombre: str
+    dataset_id: str
+    tarea: str
+    objetivo: str
+    variables: list[str]
+    algoritmos: list[str]
+    divisiones: list[str] = ["aleatorio"]
+    n_semillas: int = 3
+    ablacion: bool = False
+
+
+class CampaignAction(BaseModel):
+    accion: str  # iniciar, pausar, reanudar, cancelar
+
+
+def _campaign(db: Session, cid: str):
+    from app.models.campaign import ExperimentCampaign
+    c = db.get(ExperimentCampaign, cid)
+    if c is None:
+        raise HTTPException(404, "Campaña no encontrada.")
+    return c
+
+
+@router.get("/campaigns")
+def campaigns(_: User = Depends(research.require_research), db: Session = Depends(get_db)) -> list[dict]:
+    from app.models.campaign import ExperimentCampaign
+    from app.modules.neurotraining import campaigns as cmp
+    cmp.recover(db)
+    return [cmp.public(c) for c in db.scalars(select(ExperimentCampaign).order_by(ExperimentCampaign.created_at.desc()))]
+
+
+@router.post("/campaigns", status_code=201)
+def create_campaign(body: CampaignIn, user: User = Depends(research.require_research), db: Session = Depends(get_db)) -> dict:
+    from app.modules.neurotraining import campaigns as cmp
+    if not 1 <= body.n_semillas <= 50:
+        raise HTTPException(422, "El número de semillas debe estar entre 1 y 50.")
+    try:
+        c = cmp.create(db, user, name=body.nombre, dataset_id=body.dataset_id, task=body.tarea, target=body.objetivo,
+                       features=body.variables, space={"algorithms": body.algoritmos, "splits": body.divisiones,
+                                                       "n_seeds": body.n_semillas, "ablation": body.ablacion})
+    except (cmp.CampaignError, ValueError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    audit(db, "campana_crear", user_id=user.id, target_type="campaign", target_id=c.id, details={"experimentos": len(c.plan)})
+    return cmp.public(c)
+
+
+@router.get("/campaigns/{cid}")
+def campaign_detail(cid: str, _: User = Depends(research.require_research), db: Session = Depends(get_db)) -> dict:
+    from app.modules.neurotraining import campaigns as cmp
+    c = _campaign(db, cid)
+    return {**cmp.public(c), "plan_muestra": c.plan[:20], "comparacion": cmp.compare(db, c), "trabajo": jobs.current()}
+
+
+@router.post("/campaigns/{cid}/action")
+def campaign_action(cid: str, body: CampaignAction, user: User = Depends(research.require_research),
+                    db: Session = Depends(get_db)) -> dict:
+    from app.modules.neurotraining import campaigns as cmp
+    if body.accion not in ("iniciar", "pausar", "reanudar", "cancelar"):
+        raise HTTPException(422, "Acción desconocida.")
+    c = _campaign(db, cid)
+    try:
+        cmp.set_status(db, c, body.accion)
+    except cmp.CampaignError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    audit(db, f"campana_{body.accion}", user_id=user.id, target_type="campaign", target_id=c.id,
+          details={"siguiente": c.next_index, "total": len(c.plan)})
+    if c.status == "en_cola":
+        cmp.ensure_worker()
+    return cmp.public(c)
