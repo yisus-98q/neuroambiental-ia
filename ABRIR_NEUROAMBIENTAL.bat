@@ -60,6 +60,31 @@ if exist "%AQUI%llevar\data\neuroambiental.db" if not exist "%RAIZ%\data\neuroam
   if errorlevel 8 goto :error
 )
 
+rem --- 1c. Supabase (opcional): la clave se pega aqui y NUNCA se sube a GitHub ------------------
+if exist "%RAIZ%\.env" goto :sin_env
+if exist "%RAIZ%\.sin_supabase" goto :sin_env
+echo.
+echo === Supabase - opcional ===
+echo Para conectar la replica en la nube, pegue su clave SECRETA y pulse Enter.
+echo La encuentra en supabase.com - proyecto neuroambiental-ia - Project Settings - API Keys - Secret keys.
+echo Deje vacio y pulse Enter para continuar sin Supabase. No se volvera a preguntar.
+set "SBKEY="
+set /p "SBKEY=Clave sb_secret_... : "
+if not defined SBKEY (
+  > "%RAIZ%\.sin_supabase" echo Supabase omitido. Borre este archivo para que el .bat vuelva a preguntar.
+  goto :sin_env
+)
+if not "%SBKEY:~0,10%"=="sb_secret_" (
+  echo [AVISO] La clave no empieza por sb_secret_ : no se guarda. Vuelva a abrir el .bat para intentarlo.
+  goto :sin_env
+)
+> "%RAIZ%\.env" echo # Configuracion local. Este archivo esta en .gitignore: nunca se sube a GitHub.
+>> "%RAIZ%\.env" echo SUPABASE_URL=https://oafcotkacqkhiibzcvax.supabase.co
+>> "%RAIZ%\.env" echo SUPABASE_SECRET_KEY=%SBKEY%
+set "SBKEY="
+echo [OK] Supabase configurado en "%RAIZ%\.env".
+:sin_env
+
 set "BACKEND=%RAIZ%\backend"
 set "FRONTEND=%RAIZ%\frontend"
 set "PYTHONPATH=%BACKEND%\.deps;%BACKEND%"

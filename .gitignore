@@ -19,3 +19,6 @@ data/uploads/*
 !data/uploads/.gitkeep
 *.tsbuildinfo
 data/backups/
+
+# Marca local del .bat cuando se omite Supabase
+.sin_supabase
