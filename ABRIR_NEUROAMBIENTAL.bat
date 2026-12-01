@@ -48,6 +48,18 @@ if not exist "%RAIZ%\backend\app\main.py" (
   popd
 )
 
+rem --- 1b. Datos traidos de otro equipo: carpeta "llevar" junto a este .bat ----------------------
+rem  Solo se copian si en este equipo todavia NO existen; nunca se sobrescriben datos locales.
+if exist "%AQUI%llevar\.env" if not exist "%RAIZ%\.env" (
+  copy /y "%AQUI%llevar\.env" "%RAIZ%\.env" >nul
+  echo [OK] Configuracion .env copiada desde la carpeta llevar.
+)
+if exist "%AQUI%llevar\data\neuroambiental.db" if not exist "%RAIZ%\data\neuroambiental.db" (
+  echo === Copiando sus datos desde la carpeta llevar - base de datos y archivos cargados ===
+  robocopy "%AQUI%llevar\data" "%RAIZ%\data" /E /NFL /NDL /NJH /NJS /NP >nul
+  if errorlevel 8 goto :error
+)
+
 set "BACKEND=%RAIZ%\backend"
 set "FRONTEND=%RAIZ%\frontend"
 set "PYTHONPATH=%BACKEND%\.deps;%BACKEND%"
