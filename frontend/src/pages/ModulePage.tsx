@@ -10,7 +10,7 @@ import { ConstructionPanel } from "./ConstructionPanel";
 import { DisasterPanel } from "./DisasterPanel";
 import { EnvironmentalPanel } from "./EnvironmentalPanel";
 import { Neuro3DLab } from "./Neuro3DLab";
-import { NeurovisionPanel } from "./NeurovisionPanel";
+import { NeurovisionPanel, VisionConsolidation } from "./NeurovisionPanel";
 import { PredictionPanel } from "./PredictionPanel";
 import { TerrainPanel } from "./TerrainPanel";
 import { ValidationPanel } from "./ValidationPanel";
@@ -29,7 +29,7 @@ export function ModulePage({ moduleKey }: { moduleKey: string }) {
       {moduleKey === "construction" && <ConstructionPanel />}
       {moduleKey === "disasters" && <DisasterPanel />}
       {moduleKey === "validation" && <ValidationPanel />}
-      {moduleKey === "neurovision" && <NeurovisionPanel />}
+      {moduleKey === "neurovision" && <><NeurovisionPanel /><VisionConsolidation /></>}
       {moduleKey === "neuro3d" && <Neuro3DLab />}
       {moduleKey === "neuroprediction" && <PredictionPanel />}
       {moduleKey === "construction" && <ConstructionDocs />}

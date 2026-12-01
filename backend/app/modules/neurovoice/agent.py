@@ -595,3 +595,42 @@ TOOLS.update({t.key: t for t in [
         "olvida lo de huaraz", "borra la memoria", "olvida todo", "elimina el recuerdo del dem", "olvida eso"],
         confirm=True, run=_olvidar, args=_olvidar_args),
 ]})
+
+
+# ───────────── NEUROVISION ─────────────
+def _vision_estado(db: Session, user: User, a: dict) -> Result:
+    from app.modules.neurovision.consolidation import detector_engines
+    n = db.scalar(select(func.count()).select_from(DataRecord).where(DataRecord.data_type == "imagen_procesada")) or 0
+    eng = detector_engines()["motores"]
+    ops = ", ".join(f"{e['nombre']} ({'operativo' if e['operativo'] else 'instalado, sin modelo' if e['instalado'] else 'no instalado'})" for e in eng)
+    return Result(f"NEUROVISION tiene {n} resultados de análisis. Motores: {ops}. La detección con clases requiere un "
+                  "modelo entrenado con imágenes anotadas; hoy el análisis es determinista (OpenCV).",
+                  action={"tipo": "navegar", "ruta": "/modulo/neurovision"})
+
+
+def _vision_exportar(db: Session, user: User, a: dict) -> Result:
+    from app.core.audit import audit
+    from app.modules.neurovision import consolidation as cons
+    from app.neurodata.service import UploadRejected
+    try:
+        rec = cons.export_features(db, user)
+    except cons.ExportError as exc:
+        return Result(str(exc))
+    except UploadRejected as exc:
+        db.rollback()
+        return Result(f"La validación rechazó la exportación: {'; '.join(exc.messages)[:200]}")
+    audit(db, "vision_exportar_atributos", user_id=user.id, target_type="data_record", target_id=rec.id, commit=False)
+    db.commit()
+    return Result(f"Exporté los atributos de visión a NEURODATA: «{rec.title}». Añada la columna objetivo antes de entrenar.",
+                  action={"tipo": "navegar", "ruta": "/lab/datasets"}, data={"id": rec.id})
+
+
+TOOLS.update({t.key: t for t in [
+    Tool("vision_estado", "Estado de NEUROVISION y sus motores", [
+        "como esta neurovision", "que puede detectar la vision", "hay detector de objetos", "estado del analisis de imagenes",
+        "que motores de vision hay", "puedes detectar grietas en fotos"], run=_vision_estado),
+    Tool("vision_exportar", "Exportar atributos de imágenes a NEURODATA", [
+        "exporta los atributos de vision", "pasa los resultados de imagenes a un dataset", "exporta las caracteristicas de las fotos",
+        "crea un dataset con los analisis de imagen", "exporta neurovision para entrenar"],
+        min_role="analista", confirm=True, run=_vision_exportar),
+]})

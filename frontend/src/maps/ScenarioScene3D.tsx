@@ -23,15 +23,15 @@ const FLOW_COLOR: Record<string, number> = { huayco: 0x7a5a3a, inundacion: 0x4aa
 
 function key(a: number[]) { return `${a[0]},${a[1]}`; }
 
-export default function ScenarioScene3D({ city, sim, frame, layers, playing, perf }: {
-  city: CityData; sim: SimData | null; frame: number; layers: Layers; playing: boolean; perf: boolean;
+export default function ScenarioScene3D({ city, sim, frame, layers, playing, perf, hora = 11, sombras = false }: {
+  city: CityData; sim: SimData | null; frame: number; layers: Layers; playing: boolean; perf: boolean; hora?: number; sombras?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const st = useRef<{
     renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; controls: OrbitControls;
     houses: THREE.InstancedMesh; roofs: THREE.InstancedMesh; trunks: THREE.InstancedMesh; crowns: THREE.InstancedMesh;
     flow: THREE.InstancedMesh; rocks: THREE.InstancedMesh; wall: THREE.InstancedMesh; dust: THREE.Points;
-    top: Float32Array; render: () => void; raf: number; t0: number;
+    top: Float32Array; render: () => void; raf: number; t0: number; sun: THREE.DirectionalLight; amb: THREE.AmbientLight;
   } | null>(null);
 
   // Construcción de la ciudad (una vez por ciudad)
@@ -52,10 +52,14 @@ export default function ScenarioScene3D({ city, sim, frame, layers, playing, per
     controls.target.set(n / 2, 6, n / 2);
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.update();
-    scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+    const amb = new THREE.AmbientLight(0xffffff, 0.75);
+    scene.add(amb);
     const sun = new THREE.DirectionalLight(0xffffff, 1.4);
     sun.position.set(-40, 80, 30);
-    scene.add(sun);
+    sun.target.position.set(n / 2, 0, n / 2);
+    sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(sun.shadow.camera, { left: -n * 0.75, right: n * 0.75, top: n * 0.75, bottom: -n * 0.75, near: 1, far: 300 });
+    scene.add(sun, sun.target);
 
     // Terreno vóxel: columnas
     const top = new Float32Array(n * n);
@@ -79,6 +83,7 @@ export default function ScenarioScene3D({ city, sim, frame, layers, playing, per
       if (t === undefined) c3.offsetHSL(0, 0, ((i * 7 + j * 13) % 5) * 0.01);
       col.setColorAt(k++, c3);
     }
+    col.receiveShadow = true;
     scene.add(col);
 
     // Casas (cuerpo + techo)
@@ -92,6 +97,7 @@ export default function ScenarioScene3D({ city, sim, frame, layers, playing, per
       const rq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 4);
       m.compose(p.set(h.j + 0.5, base + hh + 0.22, h.i + 0.5), rq, s.set(1, 1, 1)); roofs.setMatrixAt(idx, m);
     });
+    houses.castShadow = roofs.castShadow = true;
     scene.add(houses, roofs);
 
     // Árboles (tronco + copa)
@@ -102,6 +108,7 @@ export default function ScenarioScene3D({ city, sim, frame, layers, playing, per
       m.compose(p.set(j + 0.5, base + 0.25, i + 0.5), q, s.set(1, 1, 1)); trunks.setMatrixAt(idx, m);
       m.compose(p.set(j + 0.5, base + 0.85, i + 0.5), q, s.set(1, 1, 1)); crowns.setMatrixAt(idx, m);
     });
+    crowns.castShadow = trunks.castShadow = true;
     scene.add(trunks, crowns);
 
     // Muro hipotético (visible solo si la medida está activa)
@@ -122,7 +129,7 @@ export default function ScenarioScene3D({ city, sim, frame, layers, playing, per
     controls.addEventListener("change", render);
     const onResize = () => { renderer.setSize(el.clientWidth, el.clientHeight); camera.aspect = el.clientWidth / el.clientHeight; camera.updateProjectionMatrix(); render(); };
     window.addEventListener("resize", onResize);
-    st.current = { renderer, scene, camera, controls, houses, roofs, trunks, crowns, flow, rocks, wall, dust, top, render, raf: 0, t0: performance.now() };
+    st.current = { renderer, scene, camera, controls, houses, roofs, trunks, crowns, flow, rocks, wall, dust, top, render, raf: 0, t0: performance.now(), sun, amb };
     render();
     return () => {
       window.removeEventListener("resize", onResize);
@@ -195,6 +202,26 @@ export default function ScenarioScene3D({ city, sim, frame, layers, playing, per
     S.dust.geometry.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
     S.render();
   }, [city, sim, frame, layers]);
+
+  // Ciclo de iluminación (solo visual): posición y color del sol según la hora; sombras opcionales
+  useEffect(() => {
+    const S = st.current;
+    if (!S) return;
+    const n = city.n;
+    const ang = Math.PI * Math.min(1, Math.max(0, (hora - 6) / 12));         // 6 h → 18 h
+    const elev = Math.sin(ang);
+    S.sun.position.set(n / 2 + Math.cos(ang) * n * 1.2, 8 + elev * 90, n / 2 - n * 0.4);
+    S.sun.intensity = 0.25 + 1.3 * Math.max(0, elev);
+    S.sun.color.setHex(elev < 0.35 ? 0xffb37a : 0xffffff);                     // luz cálida al amanecer/atardecer
+    S.amb.intensity = 0.35 + 0.45 * Math.max(0, elev);
+    const on = sombras && !perf;
+    if (S.renderer.shadowMap.enabled !== on) {
+      S.renderer.shadowMap.enabled = on;
+      S.sun.castShadow = on;
+      S.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
+    }
+    S.render();
+  }, [hora, sombras, perf, city]);
 
   // Balanceo suave de las copas mientras se reproduce (desactivado en modo rendimiento)
   useEffect(() => {

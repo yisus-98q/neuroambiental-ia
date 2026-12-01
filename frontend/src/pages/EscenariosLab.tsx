@@ -37,6 +37,8 @@ export function EscenariosLab() {
   const [speed, setSpeed] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [hora, setHora] = useState(11);
+  const [sombras, setSombras] = useState(false);
   const [layers, setLayers] = useState<Layers>({ arboles: true, casas: true, fenomeno: true, polvo: true, exposicion: true });
   const raf = useRef(0);
 
@@ -102,7 +104,7 @@ export function EscenariosLab() {
         <div className="card scen-view">
           <div className="scen-stage">
             {city.data ? <Suspense fallback={<Loading what="escena 3D" />}>
-              <ScenarioScene3D city={city.data} sim={sim} frame={frame} layers={layers} playing={playing} perf={perf} />
+              <ScenarioScene3D city={city.data} sim={sim} frame={frame} layers={layers} playing={playing} perf={perf} hora={hora} sombras={sombras} />
             </Suspense> : <Loading what="ciudad sintética" />}
             {sim && <div className="map-overlay map-legend">
               <div><span className="legend-dot" style={{ background: "#f28b82" }} />Exposición alta</div>
@@ -121,6 +123,9 @@ export function EscenariosLab() {
           <div className="row small" style={{ padding: "8px 4px 0" }}>
             {(Object.keys(layers) as (keyof Layers)[]).map((k) => (
               <label key={k}><input type="checkbox" checked={layers[k]} onChange={() => setLayers({ ...layers, [k]: !layers[k] })} /> {k}</label>))}
+            <label style={{ marginLeft: "auto" }}>Hora {String(Math.floor(hora)).padStart(2, "0")}:00{" "}
+              <input type="range" min={5} max={19} step={0.5} value={hora} onChange={(e) => setHora(Number(e.target.value))} aria-label="Hora del día" style={{ width: 110, verticalAlign: "middle" }} /></label>
+            <label title={perf ? "Desactivadas en modo rendimiento" : ""}><input type="checkbox" checked={sombras} disabled={perf} onChange={(e) => setSombras(e.target.checked)} /> sombras</label>
           </div>
         </div>
       </div>
