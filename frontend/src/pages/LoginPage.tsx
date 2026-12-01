@@ -27,8 +27,11 @@ export function LoginPage({ onLogin }: { onLogin: (u: User) => void }) {
     <div className="login-wrap">
       <form className="card login-card stack" onSubmit={submit}>
         <div>
+          <div className="login-brand" aria-hidden>
+            <svg viewBox="0 0 48 32" width="54" height="36"><path d="M2 30 L17 6 L26 19 L32 11 L46 30 Z" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" /><path d="M13 30 L22 17 L29 26" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" opacity=".6" /></svg>
+          </div>
           <h1 style={{ marginBottom: 2 }}>NEUROAMBIENTAL IA</h1>
-          <p className="muted" style={{ marginTop: 0 }}>Sistema inteligente de predicción ambiental territorial</p>
+          <p className="muted" style={{ marginTop: 0 }}>Inteligencia Ambiental y Territorial · Perú</p>
         </div>
         <div className="field"><label htmlFor="u">Usuario</label>
           <input id="u" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required /></div>

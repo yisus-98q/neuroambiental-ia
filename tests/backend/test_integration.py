@@ -15,12 +15,26 @@ PUBLIC = {
     ("GET", "/api/neurocore"), ("GET", "/api/neurocore/modules"), ("GET", "/api/neurocore/modules/{key}"),
     ("GET", "/api/neurodata/limits"), ("GET", "/api/environmental/defaults"),
     ("GET", "/api/neurovoice/capabilities"),
+    # Webhook de n8n: no usa sesión sino firma HMAC-SHA256 (N8N_WEBHOOK_SECRET); sin firma válida responde 401.
+    ("POST", "/api/automation/events"),
 }
 # Escrituras permitidas a cualquier usuario con sesión (incluido el rol lector).
 WRITE_FOR_READER = {
     ("POST", "/api/auth/logout"), ("POST", "/api/neurovoice/chat"), ("POST", "/api/neurocore/interpret"),
     # NEURO 3D SIMULATOR: cálculos de solo lectura (no escriben en la base ni en disco).
     ("POST", "/api/simulator/parameters/validate"), ("POST", "/api/simulator/terrain/check"),
+    # NEURO 3D LAB · escenarios sintéticos: solo calculan (no escriben en la base ni en disco).
+    ("POST", "/api/escenarios/simular"), ("POST", "/api/escenarios/comparar"),
+    # Voice Notes: cada usuario crea sus propias notas (solo las ve él y el administrador).
+    ("POST", "/api/voice-notes"),
+    # Modo Analítica e Investigación: el lector puede pedirlo, pero el servidor lo rechaza con 403 por su rol.
+    ("POST", "/api/lab/settings"),
+    # Agente NEUROVOICE: cualquier usuario puede pedir; cada herramienta verifica su rol en el servidor.
+    ("POST", "/api/neurovoice/agent"), ("POST", "/api/neurovoice/agent/confirm"),
+    # Memoria de proyecto: cada usuario borra solo sus propias notas.
+    ("POST", "/api/neurovoice/agent/memory/{memory_id}/delete"),
+    # Audio de Voice Notes: solo el dueño de la nota (otros reciben 404).
+    ("POST", "/api/voice-notes/{note_id}/audio"),
 }
 FAKE_ID = "0" * 32
 

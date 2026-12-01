@@ -10,6 +10,8 @@ from app.models import Conversation, ConversationMessage, User
 from app.modules.neurovoice.contracts import available_providers
 from app.modules.neurovoice.service import build_reply
 from app.neurocore.registry import registry
+from pydantic import BaseModel, Field
+
 from app.schemas import ChatIn, ChatOut
 
 router = APIRouter(prefix="/api/neurovoice", tags=["NEUROVOICE IA"])
@@ -64,3 +66,81 @@ def conversation(conv_id: str, user: User = Depends(get_current_user), db: Sessi
     conv = _own(db, conv_id, user)
     return {"id": conv.id, "title": conv.title, "messages": [
         {"role": m.role, "content": m.content, "created_at": m.created_at, "meta": m.meta} for m in conv.messages]}
+
+
+# ───────────── NEURO AGENT CORE (NEUROVOICE es su interfaz de voz y texto) ─────────────
+class ConfirmIn(BaseModel):
+    id: str = Field(min_length=8, max_length=40)
+    aceptar: bool = True
+
+
+@router.post("/agent")
+def agent(body: ChatIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Interpreta la orden, planifica los pasos y ejecuta las herramientas registradas.
+    Consultar y navegar se ejecuta al momento; lo que modifica algo espera confirmación."""
+    from app.modules.neurovoice import orchestrator
+
+    return orchestrator.run(db, user, body.message)
+
+
+@router.post("/agent/confirm")
+def agent_confirm(body: ConfirmIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    from app.modules.neurovoice import orchestrator
+
+    return orchestrator.confirm(db, user, body.id, body.aceptar)
+
+
+@router.get("/agent/tools")
+def agent_tools(user: User = Depends(get_current_user)) -> dict:
+    from app.modules.neurovoice import agent as ag
+    from app.modules.neurovoice import orchestrator
+
+    return {"metodo": "Perceptrón multicapa local (scikit-learn) sobre n-gramas de caracteres; sin servicios externos.",
+            "umbral_confianza": ag.CONFIDENCE_MIN, "max_pasos": orchestrator.MAX_STEPS,
+            "herramientas": [{"clave": t.key, "descripcion": t.description, "rol_minimo": t.min_role,
+                              "requiere_confirmacion": t.confirm, "permitida": ag.allowed(user, t),
+                              "ejemplos": t.examples[:3]} for t in ag.TOOLS.values()]}
+
+
+@router.get("/agent/provider")
+def agent_provider(_: User = Depends(get_current_user)) -> dict:
+    from dataclasses import asdict
+
+    from app.modules.neurovoice import providers
+
+    return {"solicitado": providers.requested(), "activo": providers.active_provider().key,
+            "proveedores": [asdict(p) for p in providers.status()]}
+
+
+@router.get("/agent/executions")
+def agent_executions(limit: int = 30, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list[dict]:
+    """Trazabilidad: cada usuario ve sus ejecuciones; el administrador, todas."""
+    from app.core.security import ROLE_LEVELS
+    from app.models.agent import AgentExecution
+
+    stmt = select(AgentExecution).order_by(AgentExecution.created_at.desc()).limit(max(1, min(limit, 200)))
+    if ROLE_LEVELS.get(user.role_key, 0) < ROLE_LEVELS["admin"]:
+        stmt = stmt.where(AgentExecution.user_id == user.id)
+    return [{"id": e.id, "fecha": e.created_at, "usuario": e.user_id, "solicitud": e.request, "estado": e.state,
+             "proveedor": e.provider, "duracion_ms": e.duration_ms, "pasos": e.plan} for e in db.scalars(stmt)]
+
+
+@router.get("/agent/memory")
+def agent_memory(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list[dict]:
+    """Memoria de proyecto del usuario (consultable y borrable por él mismo)."""
+    from app.models.agent_memory import AgentMemory
+
+    rows = db.scalars(select(AgentMemory).where(AgentMemory.user_id == user.id).order_by(AgentMemory.created_at.desc()))
+    return [{"id": m.id, "texto": m.text, "origen": m.origin, "fecha": m.created_at} for m in rows]
+
+
+@router.post("/agent/memory/{memory_id}/delete")
+def agent_memory_delete(memory_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    from app.models.agent_memory import AgentMemory
+
+    m = db.get(AgentMemory, memory_id)
+    if m is None or m.user_id != user.id:
+        raise HTTPException(404, "Nota de memoria no encontrada.")
+    db.delete(m)
+    db.commit()
+    return {"ok": True}

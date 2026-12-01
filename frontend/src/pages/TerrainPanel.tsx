@@ -230,8 +230,8 @@ function Chart({ points, unit }: { points: Point[]; unit: string }) {
       ))}
       <text x={L} y={H - 8} fontSize="11" fill="currentColor">{new Date(t0).toLocaleDateString("es-PE")}</text>
       <text x={W - R} y={H - 8} fontSize="11" textAnchor="end" fill="currentColor">{new Date(t1).toLocaleDateString("es-PE")}</text>
-      <polyline points={line} fill="none" stroke="#2563eb" strokeWidth={1.6} />
-      {points.map((p, i) => p.a && <circle key={i} cx={x(ts[i])} cy={y(p.d)} r={5} fill="#dc2626" stroke="#fff" strokeWidth={1}><title>Anomalía {p.t.slice(0, 10)}</title></circle>)}
+      <polyline points={line} fill="none" stroke="var(--tech-400)" strokeWidth={1.6} />
+      {points.map((p, i) => p.a && <circle key={i} cx={x(ts[i])} cy={y(p.d)} r={5} fill="var(--red-500)" stroke="var(--surface-solid)" strokeWidth={1}><title>Anomalía {p.t.slice(0, 10)}</title></circle>)}
     </svg>
   );
 }

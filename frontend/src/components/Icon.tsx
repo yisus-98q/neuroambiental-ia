@@ -35,6 +35,14 @@ const PATHS: Record<string, string> = {
   mute: "M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6",
   logout: "M9 21H5V3h4M16 17l5-5-5-5M21 12H9",
   inbox: "M3 13l3-8h12l3 8v6H3v-6zM3 13h5l1 3h6l1-3h5",
+  flask: "M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3M7.5 15h9",
+  pin: "M12 21s-7-6.3-7-11a7 7 0 1114 0c0 4.7-7 11-7 11zM12 7.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z",
+  shield: "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3zM9 12l2 2 4-4",
+  activity: "M3 12h4l3-8 4 16 3-8h4",
+  fullscreen: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+  clock: "M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z",
+  help: "M9.5 9a2.5 2.5 0 115 .5c0 1.5-2.5 2-2.5 3.5M12 17v.5M12 3a9 9 0 100 18 9 9 0 000-18z",
+  layers: "M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5",
 };
 
 export function Icon({ name, size = 18, title }: { name: string; size?: number; title?: string }) {

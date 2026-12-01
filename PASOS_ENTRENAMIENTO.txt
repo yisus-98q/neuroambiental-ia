@@ -1,0 +1,79 @@
+NEUROAMBIENTAL IA - PASOS PARA EL ENTRENAMIENTO (martes 1 dic 2026, 17:00)
+Equipo: laptop de 32 GB (perfil "potente": hasta 1.000 experimentos por campaña)
+Sin USB: todo se descarga de GitHub (repositorio yisus-98q/neuroambiental-ia, rama master)
+==========================================================================================
+
+ANTES DE EMPEZAR
+----------------
+[ ] 1. Instalar en la laptop (gratuitos):
+       - Git ............ https://git-scm.com/download/win
+       - Python 3.12+ ... https://www.python.org/downloads/  (marcar "Add python.exe to PATH")
+       - Node.js ........ https://nodejs.org/
+[ ] 2. Tener a mano el CSV de entrenamiento (correo, nube o descarga). Requisitos:
+       - Una columna objetivo y columnas de variables numéricas.
+       - Mínimo 60 filas. hist_gradient_boosting: 200 filas. mlp (red neuronal): 1.000 filas.
+       - Para la división ESPACIAL: columnas de latitud y longitud.
+       - Máximo 10 MB. Marcar con honestidad si los datos son reales o simulados.
+
+ABRIR EL SISTEMA
+----------------
+[ ] 3. Crear una carpeta en el disco, por ejemplo C:\NEUROAMBIENTAL\
+[ ] 4. Descargar el .bat: en github.com abrir el repositorio > ABRIR_NEUROAMBIENTAL.bat > botón
+       "Download raw file" > guardarlo en C:\NEUROAMBIENTAL\
+       (Si el repositorio ya es PRIVADO: iniciar sesión en GitHub en el navegador antes de descargar.)
+[ ] 5. Doble clic en ABRIR_NEUROAMBIENTAL.bat. La primera vez:
+       - descarga el proyecto (si el repositorio es privado, Git abre una ventana: inicie sesión en GitHub);
+       - pregunta por Supabase (OPCIONAL, no hace falta para entrenar):
+           * para conectarlo: en supabase.com > proyecto neuroambiental-ia > Project Settings > API Keys >
+             Secret keys, copiar la clave (sb_secret_...) y pegarla en la ventana con clic derecho > Enter;
+           * para omitirlo: pulsar Enter sin escribir nada.
+         La clave queda solo en esa laptop (archivo .env) y NUNCA se sube a GitHub;
+       - instala dependencias y compila la interfaz (varios minutos);
+       - pide crear la contraseña del usuario "admin" (mínimo 10 caracteres, letras y números).
+[ ] 6. Se abre http://127.0.0.1:8000 -> entrar con admin y su contraseña.
+       NO cierre la ventana negra del .bat mientras trabaja: es el servidor.
+
+PREPARAR
+--------
+[ ] 7. Configuración > "Modo Analítica e Investigación" -> ACTIVAR.
+[ ] 8. Datos (NEURODATA) > Cargar archivo > elegir el CSV, indicar fuente y licencia,
+       marcar Real o Simulado > "Cargar y validar". Debe quedar "válido".
+
+CREAR Y EJECUTAR LA CAMPAÑA
+---------------------------
+[ ] 9.  NEURO LAB > Experiment Manager > "Nueva campaña":
+        - Dataset: el CSV cargado.  Tarea: Clasificación (clases) o Regresión (números).
+        - Columna objetivo y variables (separadas por coma, tal como están en el CSV).
+        - Algoritmos: empezar con random_forest + regresion_logistica (o ridge).
+        - Divisiones: ALEATORIO y ESPACIAL (si hay lat/lon). La espacial es la referencia honesta.
+        - Semillas: 5.   Ablación: activarla si hay pocas variables.
+        - Revisar "Experimentos previstos" (máximo 1.000) > "Crear campaña" (todavía no ejecuta nada).
+[ ] 10. Abrir la campaña > "Iniciar". Se ejecuta de uno en uno; ver la barra de progreso.
+        Se puede Pausar, Reanudar o Cancelar. Si se corta la luz, al volver: "Reanudar".
+        También puede preguntar a NEUROVOICE: "¿cómo van los experimentos?"
+
+AL TERMINAR
+-----------
+[ ] 11. Revisar la comparación (la primera fila es la mejor configuración), los avisos
+        (fuga espacial, inestabilidad entre semillas) y los experimentos recomendados.
+[ ] 12. Entrenar y registrar el mejor modelo en el Training Center con esa configuración.
+        Queda "entrenado", NO "validado" (validar exige evidencia y aprobación del administrador).
+[ ] 13. (Opcional, si configuró Supabase) Configuración > Supabase > "Sincronizar ahora".
+[ ] 14. Cerrar: Ctrl+C en la ventana negra del .bat.
+
+SI ALGO FALLA
+-------------
+- "No se encontró Python / Git / Node": instalarlo, cerrar y volver a abrir el .bat.
+- Git pide usuario/contraseña: el repositorio es privado; inicie sesión con su cuenta de GitHub.
+- Se equivocó al pegar la clave de Supabase: borre el archivo .env (o .sin_supabase) de la carpeta
+  neuroambiental-ia y vuelva a abrir el .bat; preguntará de nuevo.
+- El puerto 8000 está ocupado: cerrar la otra ventana del servidor y volver a abrir el .bat.
+- "El perfil ... admite como máximo N experimentos": la laptop no se detectó como potente
+  (menos de 24 GB reconocidos); reduzca semillas o algoritmos.
+- Un experimento "fallido" no detiene la campaña: el motivo aparece en "Errores".
+
+RECUERDE
+--------
+- Muchos experimentos NO significan un buen modelo: lo que cuenta es la validación (sobre todo la espacial).
+- Las métricas son experimentales; no son alertas oficiales ni sustituyen a INDECI/COEN.
+- La clave de Supabase no se comparte ni se envía por chat o correo.

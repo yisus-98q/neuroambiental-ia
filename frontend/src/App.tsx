@@ -11,11 +11,15 @@ import { NeurocorePage, ReportsPage, SettingsPage } from "./pages/SystemPages";
 import { VoicePage } from "./pages/VoicePage";
 import { TrainingCenter } from "./pages/TrainingCenter";
 import { SimulatorPage } from "./pages/SimulatorPage";
+import { NeuroLab } from "./pages/NeuroLab";
+import { EscenariosLab } from "./pages/EscenariosLab";
 import { api, session, setUnauthorizedHandler } from "./services/api";
+import { loadResearch } from "./services/research";
 import { go, useHashRoute } from "./services/router";
 import type { User } from "./services/types";
 
 function Page({ route }: { route: string }) {
+  if (route === "/lab" || route.startsWith("/lab/")) return <NeuroLab route={route} />;
   if (route.startsWith("/modulo/")) return <ModulePage key={route} moduleKey={route.slice("/modulo/".length)} />;
   switch (route) {
     case "/inicio": return <HomePage />;
@@ -26,6 +30,7 @@ function Page({ route }: { route: string }) {
     case "/neurotraining": return <TrainingCenter />;
     case "/neurovoice": return <VoicePage />;
     case "/simulador": return <SimulatorPage />;
+    case "/escenarios": return <EscenariosLab />;
     case "/informes": return <ReportsPage />;
     case "/configuracion": return <SettingsPage />;
     default: return <div className="card"><h1>Página no encontrada</h1><a href="#/inicio">Volver al inicio</a></div>;
@@ -37,6 +42,8 @@ export default function App() {
   const [user, setUser] = useState<User | null>(session.user());
 
   useEffect(() => { setUnauthorizedHandler(() => setUser(null)); }, []);
+  // El modo de investigación es por usuario: se recarga al cambiar de sesión.
+  useEffect(() => { if (user) void loadResearch(true); }, [user]);
 
   useEffect(() => {
     const label = MENU.find((m) => route.startsWith(m.path))?.label;

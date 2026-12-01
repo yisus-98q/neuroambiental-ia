@@ -70,13 +70,14 @@ export default function Terrain3D({ mesh, exaggeration, layer, path, scenario, o
     if (!el) return;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "low-power" });
+      renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
     } catch {
       setError("Este navegador no pudo iniciar WebGL; el visor 3D no está disponible.");
       return;
     }
     renderer.setPixelRatio(1);
-    renderer.setClearColor(0xdfe7ee);
+    // Fondo transparente en tema oscuro (se ve el paisaje detrás). Solo visual: no cambia geometría ni datos.
+    if (document.documentElement.getAttribute("data-theme") === "dark") renderer.setClearColor(0x000000, 0); else renderer.setClearColor(0xdfe7ee, 1);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 1000);
     camera.position.set(0, 85, 115);

@@ -11,11 +11,13 @@ from fastapi.staticfiles import StaticFiles
 from app.api import (
     alerts,
     auth,
+    automation,
     biodiversity,
     construction,
     disasters,
     validation,
     environmental,
+    lab,
     neuro3d,
     neurocore,
     neurodata,
@@ -23,11 +25,14 @@ from app.api import (
     neurotraining,
     neurovision,
     neurovoice,
+    scenariolab,
     simulation,
     simulator,
+    supabase,
     system,
     terrain,
     territories,
+    voicenotes,
 )
 from app.core.config import settings
 
@@ -73,7 +78,7 @@ def create_app() -> FastAPI:
 
     for module in (system, auth, neurocore, neurodata, alerts, biodiversity, environmental, neurotraining, neuroprediction, neurovision,
                    neuro3d, simulation, simulator, terrain, construction, disasters, validation,
-                   neurovoice, territories):
+                   neurovoice, territories, voicenotes, supabase, lab, automation, scenariolab):
         app.include_router(module.router)
 
     _mount_frontend(app)

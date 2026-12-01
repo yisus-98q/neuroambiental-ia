@@ -19,6 +19,35 @@ interface VisionResult {
 }
 
 /** NEUROVISION: procesamiento clásico con OpenCV de imágenes registradas en NEURODATA. Sin modelos entrenados. */
+interface Engine { clave: string; nombre: string; licencia: string; capacidad: string; instalado: boolean; operativo: boolean }
+
+/** Consolidación: motores de detección reales y exportación de atributos a NEURODATA (Training Core «vision»). */
+export function VisionConsolidation() {
+  const eng = useApi<{ motores: Engine[]; nota: string }>("/api/neurovision/engines");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const user = session.user();
+  async function exportar() {
+    setError(null); setMsg(null);
+    try { const r = await post<{ titulo: string }>("/api/neurovision/export-features"); setMsg(`Dataset creado en NEURODATA: «${r.titulo}». Añada la columna objetivo antes de entrenar.`); }
+    catch (e) { setError((e as Error).message); }
+  }
+  return (
+    <div className="card stack">
+      <h2>Motores de detección y exportación</h2>
+      {eng.data?.motores.map((m) => (
+        <p key={m.clave} className="small" style={{ margin: 0 }}>
+          <span className={`badge ${m.operativo ? "badge-ok" : m.instalado ? "badge-mid" : "badge-dev"}`}>{m.operativo ? "operativo" : m.instalado ? "instalado, sin modelo" : "no instalado"}</span>{" "}
+          <strong>{m.nombre}</strong> · licencia {m.licencia}<br /><span className="muted">{m.capacidad}</span></p>))}
+      {eng.data && <p className="small muted" style={{ margin: 0 }}>{eng.data.nota}</p>}
+      {canWrite(user) && <div className="row"><button className="btn" onClick={exportar}>Exportar atributos a NEURODATA</button>
+        <span className="small muted">CSV validado, con procedencia; hereda la marca de simulado.</span></div>}
+      {msg && <Notice kind="ok">{msg}</Notice>}
+      <ErrorText error={error} />
+    </div>
+  );
+}
+
 export function NeurovisionPanel() {
   const ops = useApi<OpsInfo>("/api/neurovision/operations");
   const images = useApi<ImageRecord[]>("/api/neurodata/records?data_type=imagen&limit=200");

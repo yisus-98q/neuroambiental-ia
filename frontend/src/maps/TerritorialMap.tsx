@@ -40,6 +40,32 @@ const BASE_STYLE: StyleSpecification = {
 };
 const PERU_CENTER: [number, number] = [-75.0, -9.2];
 
+/** Colores del mapa base según el tema (solo estilo: no cambia geometrías ni datos). */
+const BASE_THEME = {
+  light: { fondo: "#cfe0ec", peru: "#e6f2e9", otros: "#f3f1ea", bordePeru: "#2e9e6a", bordeOtros: "#a9b4bf" },
+  dark: { fondo: "#0b0e0c", peru: "#173826", otros: "#151a17", bordePeru: "#8fe0b0", bordeOtros: "#3a463f" },
+};
+
+/** Estilo base ya con los colores del tema activo: el primer pintado sale correcto aunque «load» tarde. */
+function themedStyle(): StyleSpecification {
+  const t = BASE_THEME[document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light"];
+  const paint: Record<string, Record<string, unknown>> = {
+    fondo: { "background-color": t.fondo },
+    "paises-fill": { "fill-color": ["case", ["==", ["get", "iso"], "PER"], t.peru, t.otros] },
+    "paises-borde": { "line-color": ["case", ["==", ["get", "iso"], "PER"], t.bordePeru, t.bordeOtros],
+      "line-width": ["case", ["==", ["get", "iso"], "PER"], 2, 0.6] },
+  };
+  return { ...BASE_STYLE, layers: BASE_STYLE.layers.map((l) => (paint[l.id] ? { ...l, paint: paint[l.id] } : l)) as StyleSpecification["layers"] };
+}
+
+function applyBaseTheme(m: maplibregl.Map) {
+  const t = BASE_THEME[document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light"];
+  if (!m.getLayer("fondo")) return;
+  m.setPaintProperty("fondo", "background-color", t.fondo);
+  m.setPaintProperty("paises-fill", "fill-color", ["case", ["==", ["get", "iso"], "PER"], t.peru, t.otros]);
+  m.setPaintProperty("paises-borde", "line-color", ["case", ["==", ["get", "iso"], "PER"], t.bordePeru, t.bordeOtros]);
+}
+
 maplibregl.setWorkerUrl(workerUrl);
 // Un solo worker: suficiente para capas pequeñas y ahorra memoria en equipos de 4 GB.
 maplibregl.setWorkerCount(1);
@@ -86,10 +112,13 @@ export default function TerritorialMap({ layers, visible, alerts, showAlerts = t
 
   useEffect(() => {
     if (!box.current) return;
-    const m = new maplibregl.Map({ container: box.current, style: BASE_STYLE, center: PERU_CENTER, zoom: compact ? 4 : 4.6, attributionControl: { compact: true } });
+    const m = new maplibregl.Map({ container: box.current, style: themedStyle(), center: PERU_CENTER, zoom: compact ? 4 : 4.6, attributionControl: { compact: true } });
     m.addControl(new maplibregl.NavigationControl(), "top-right");
     m.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
-    m.on("load", () => setReady(true));
+    m.on("load", () => { applyBaseTheme(m); setReady(true); });
+    // Si el usuario cambia de tema, el mapa base lo sigue sin recargarse.
+    const themeObs = new MutationObserver(() => applyBaseTheme(m));
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     m.on("mousemove", (e: MapMouseEvent) => setCoords(`lat ${e.lngLat.lat.toFixed(5)}, lon ${e.lngLat.lng.toFixed(5)}`));
     m.on("click", (e: MapMouseEvent) => {
       const ids = interactive.current.filter((id) => m.getLayer(id));
@@ -107,7 +136,7 @@ export default function TerritorialMap({ layers, visible, alerts, showAlerts = t
       }
     });
     map.current = m;
-    return () => { m.remove(); map.current = null; };
+    return () => { themeObs.disconnect(); m.remove(); map.current = null; };
   }, [compact]);
 
   // Sincroniza las capas de datos con el mapa.

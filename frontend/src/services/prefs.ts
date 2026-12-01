@@ -25,7 +25,7 @@ export function applyPrefs(theme: Theme, perf: boolean) {
 }
 
 export function usePrefs() {
-  const [theme, setTheme] = useState<Theme>(() => (read("na_theme") as Theme) || "auto");
+  const [theme, setTheme] = useState<Theme>(() => (read("na_theme") as Theme) || "dark");
   const [perf, setPerf] = useState<boolean>(() => {
     const v = read("na_perf");
     return v === null ? defaultPerf() : v === "on";

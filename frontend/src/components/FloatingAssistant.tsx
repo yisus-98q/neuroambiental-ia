@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { activeContext } from "../services/activeContext";
 import { post } from "../services/api";
+import { loadResearch } from "../services/research";
 import { Icon } from "./Icon";
 
 /* Asistente flotante NEUROVOICE IA (Fase 5 de NEUROAMBIENTAL IA 2.0).
@@ -32,9 +33,20 @@ const LANGS = [
   { code: "qu", label: "Quechua (sin voz disponible)", ok: false },
   { code: "ay", label: "Aimara (sin voz disponible)", ok: false },
 ];
-type State = "inactivo" | "escuchando" | "procesando" | "respondiendo";
-const STATE_LABEL: Record<State, string> = { inactivo: "Listo", escuchando: "Escuchando…", procesando: "Consultando datos reales…", respondiendo: "Respondiendo…" };
-interface Msg { role: "usuario" | "asistente"; content: string }
+type State = "inactivo" | "escuchando" | "procesando" | "respondiendo" | "confirmar";
+const STATE_LABEL: Record<State, string> = { inactivo: "Listo", escuchando: "Escuchando…", procesando: "Interpretando y ejecutando…",
+  respondiendo: "Respondiendo…", confirmar: "Esperando su confirmación" };
+interface Step { n: number; texto: string; herramienta: string; estado: string; confianza: number; respuesta: string | null; delegado?: boolean }
+interface AgentOut { estado: string; reply: string; pasos: Step[]; accion: { tipo: string; ruta?: string } | null;
+  pendiente?: { id: string; herramienta: string }; ok?: boolean }
+interface Msg { role: "usuario" | "asistente"; content: string; pasos?: Step[]; estado?: string }
+const STEP_LABEL: Record<string, string> = { COMPLETED: "hecho", FAILED: "falló", DENIED: "sin permiso", WAITING_CONFIRMATION: "confirmar",
+  WAITING: "en espera", CANCELLED: "cancelado", PLANNED: "planificado", EXECUTING: "ejecutando" };
+// Palabra de activación: «NEURO, …» (también «oye neuro», «neuro voice»; «nero» por errores del reconocedor).
+const WAKE = /^(?:oye |hey |ok )?(?:neuro ?voice|neurovoice|neuro|nero)(?![a-záéíóúñ])[\s,.:;]*/i;
+// Respuestas de confirmación: palabra completa (evita que «nota…» o «para…» cuenten como «no»).
+const YES = /^(si|sí|confirmo|confirmar|hazlo|adelante|ok|dale|de acuerdo)(?![a-záéíóúñ])/i;
+const NO = /^(no|cancela|cancelar|detente|olvidalo|olvídalo)(?![a-záéíóúñ])/i;
 
 export function moduleFromRoute(route: string): string | null {
   if (route.startsWith("/modulo/")) return route.slice("/modulo/".length);
@@ -47,13 +59,22 @@ export function FloatingAssistant({ route }: { route: string }) {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
-  const [conv, setConv] = useState<string | null>(null);
   const [state, setState] = useState<State>("inactivo");
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const [always, setAlways] = useState(() => { try { return sessionStorage.getItem("neurovoice_always") === "si"; } catch { return false; } });
+  const [awake, setAwake] = useState(false);
+  const contRef = useRef<Rec | null>(null);
+  const startRef = useRef<(() => void) | null>(null);
+  const speakingRef = useRef(false);
+  const awaitRef = useRef(0);
+  const heardRef = useRef<(t: string) => void>(() => {});
   const [lang, setLang] = useState("es-PE");
   const [voiceOn, setVoiceOn] = useState(true);
   const [volume, setVolume] = useState(0.9);
   const [consent, setConsent] = useState(() => { try { return sessionStorage.getItem(CONSENT_KEY) === "si"; } catch { return false; } });
+  const [hint, setHint] = useState(() => { try { return sessionStorage.getItem("neurovoice_hint") === "no"; } catch { return false; } });
+  const dismissHint = () => { setHint(true); try { sessionStorage.setItem("neurovoice_hint", "no"); } catch { /* opcional */ } };
   const recRef = useRef<Rec | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const Ctor = getRec();
@@ -64,28 +85,87 @@ export function FloatingAssistant({ route }: { route: string }) {
   useEffect(() => () => { recRef.current?.abort(); if (tts) window.speechSynthesis.cancel(); }, [tts]);
   useEffect(() => { bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight }); }, [msgs, state]);
 
-  function speak(content: string) {
-    if (!tts || !voiceOn || !langOk) { setState("inactivo"); return; }
+  function speak(content: string, after: State = "inactivo") {
+    if (!tts || !voiceOn || !langOk) { setState(after); return; }
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(content);
     u.lang = lang; u.volume = volume;
-    u.onend = () => setState("inactivo"); u.onerror = () => setState("inactivo");
+    speakingRef.current = true;
+    contRef.current?.abort();                     // no escucharse a sí mismo
+    const done = () => { speakingRef.current = false; setState(after); startRef.current?.(); };
+    u.onend = done; u.onerror = done;
     setState("respondiendo");
     window.speechSynthesis.speak(u);
   }
 
+  function handle(r: AgentOut) {
+    setMsgs((m) => [...m, { role: "asistente", content: r.reply, pasos: r.pasos, estado: r.estado }]);
+    if (r.accion?.tipo === "navegar" && r.accion.ruta) window.location.hash = `#${r.accion.ruta}`;
+    if (r.pasos?.some((p) => p.herramienta === "modo_investigacion" && p.estado === "COMPLETED")) void loadResearch(true);
+    setPending(r.pendiente?.id ?? null);
+    if (r.pendiente) { setState("confirmar"); speak(r.reply, "confirmar"); } else speak(r.reply);
+  }
+
+  async function decide(accept: boolean) {
+    if (!pending) return;
+    const id = pending;
+    setPending(null); setState("procesando"); setError(null);
+    setMsgs((m) => [...m, { role: "usuario", content: accept ? "Confirmo" : "Cancelar" }]);
+    try { handle(await post<AgentOut>("/api/neurovoice/agent/confirm", { id, aceptar: accept })); }
+    catch (e) { setError((e as Error).message); setState("inactivo"); }
+  }
+
   async function ask(message: string) {
     if (!message.trim()) return;
-    setError(null); setMsgs((m) => [...m, { role: "usuario", content: message }]); setText(""); setState("procesando");
+    if (pending && YES.test(message.trim())) { setText(""); return decide(true); }
+    if (pending && NO.test(message.trim())) { setText(""); return decide(false); }
+    setError(null); setMsgs((m) => [...m, { role: "usuario", content: message }]); setText(""); setState("procesando"); setPending(null);
     try {
-      const r = await post<{ conversation_id: string; reply: string }>("/api/neurovoice/chat",
-        { message, conversation_id: conv, context_module: ctx,
-          context_ref: ctx === "simulator" ? activeContext.get() ?? undefined : undefined });
-      setConv(r.conversation_id);
-      setMsgs((m) => [...m, { role: "asistente", content: r.reply }]);
-      speak(r.reply);
+      handle(await post<AgentOut>("/api/neurovoice/agent",
+        { message, context_module: ctx, context_ref: ctx === "simulator" ? activeContext.get() ?? undefined : undefined }));
     } catch (e) { setError((e as Error).message); setState("inactivo"); }
   }
+
+  // Lo que oye la escucha continua: solo actúa con la palabra de activación (o tras decirla, o para confirmar).
+  heardRef.current = (heard: string) => {
+    const t = heard.trim();
+    if (!t) return;
+    const now = Date.now();
+    const m = t.match(WAKE);
+    if (m) {
+      const cmd = t.slice(m[0].length).trim();
+      setOpen(true);
+      if (cmd) { setAwake(false); void ask(cmd); }
+      else { awaitRef.current = now + 8000; setAwake(true); speak("Le escucho."); }
+      return;
+    }
+    if (awaitRef.current > now) { awaitRef.current = 0; setAwake(false); void ask(t); return; }
+    if (pending && (YES.test(t) || NO.test(t))) void ask(t);
+  };
+
+  useEffect(() => {
+    try { sessionStorage.setItem("neurovoice_always", always ? "si" : "no"); } catch { /* opcional */ }
+    if (!always || !consent || !Ctor || !langOk) { startRef.current = null; return; }
+    let stopped = false;
+    const start = () => {
+      if (stopped || speakingRef.current || contRef.current) return;
+      const rec = new Ctor();
+      rec.lang = lang; rec.continuous = true; rec.interimResults = false;
+      rec.onresult = (e) => {
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const r = e.results[i];
+          if (r.isFinal) heardRef.current(r[0].transcript);
+        }
+      };
+      rec.onerror = (e) => { if (e.error === "not-allowed") { setError("Permiso de micrófono denegado."); setAlways(false); } };
+      rec.onend = () => { contRef.current = null; if (!stopped) window.setTimeout(start, 500); };
+      contRef.current = rec;
+      try { rec.start(); } catch { contRef.current = null; }
+    };
+    startRef.current = start;
+    start();
+    return () => { stopped = true; startRef.current = null; contRef.current?.abort(); contRef.current = null; };
+  }, [always, consent, Ctor, langOk, lang]);
 
   function listen() {
     if (!Ctor || !consent || !langOk) return;
@@ -124,19 +204,47 @@ export function FloatingAssistant({ route }: { route: string }) {
               <p className="small muted" style={{ margin: 0 }}>Pregunte por alertas, datasets, modelos, validaciones o el módulo que está viendo
                 («explícame esto»). Respondo solo con datos registrados en el sistema; si no hay datos, lo digo.</p>
             )}
-            {msgs.map((m, i) => <div key={i} className={`msg ${m.role === "usuario" ? "msg-user" : "msg-bot"}`}>{m.content}</div>)}
+            {msgs.map((m, i) => (
+              <div key={i} className={`msg ${m.role === "usuario" ? "msg-user" : "msg-bot"}`}>
+                {m.content}
+                {m.pasos && (m.pasos.length > 1 || m.pasos.some((p) => !p.delegado)) && (
+                  <details className="agent-plan" open={m.pasos.length > 1}>
+                    <summary>Plan · {m.pasos.length} paso{m.pasos.length > 1 ? "s" : ""} · {m.estado}</summary>
+                    <ol>{m.pasos.map((p) => (
+                      <li key={p.n}><span className={`step-dot s-${p.estado.toLowerCase()}`} />
+                        <span className="step-tool">{p.herramienta.replaceAll("_", " ")}</span>
+                        <span className="step-state">{STEP_LABEL[p.estado] ?? p.estado}</span>
+                        <span className="step-conf" title="Confianza de la red neuronal">{Math.round(p.confianza * 100)}%</span></li>
+                    ))}</ol>
+                  </details>
+                )}
+              </div>
+            ))}
+            {pending && (
+              <div className="agent-confirm" role="group" aria-label="Confirmar acción">
+                <button className="btn" onClick={() => decide(true)}>Confirmar</button>
+                <button className="btn btn-ghost" onClick={() => decide(false)}>Cancelar</button>
+                <span className="small muted">o diga «sí» / «no»</span>
+              </div>
+            )}
             {error && <p className="error" style={{ margin: 0 }}>{error}</p>}
           </div>
           <div className="assistant-foot">
             <form className="row" onSubmit={submit} style={{ flexWrap: "nowrap" }}>
               <input aria-label="Escriba su consulta" value={text} onChange={(e) => setText(e.target.value)} placeholder="Escriba su consulta…" style={{ flex: 1, minWidth: 0 }} />
               <button className="btn btn-icon" disabled={!text.trim() || state === "procesando"} aria-label="Enviar"><Icon name="send" /></button>
-              <button type="button" className="btn btn-icon btn-green" onClick={listen} disabled={!Ctor || !consent || !langOk || state !== "inactivo"}
+              <button type="button" className="btn btn-icon btn-green" onClick={listen} disabled={!Ctor || !consent || !langOk || state !== "inactivo" || always}
                 aria-label="Hablar" data-tip={!Ctor ? "Su navegador no tiene reconocimiento de voz" : !consent ? "Primero autorice el micrófono" : "Hablar"}><Icon name="mic" /></button>
             </form>
             {!consent && Ctor && (
               <div className="notice notice-info small">El reconocimiento de voz del navegador envía el audio a Google. ¿Lo autoriza para esta sesión?
                 {" "}<button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={giveConsent}>Autorizar micrófono</button></div>
+            )}
+            {consent && Ctor && (
+              <label className="switch small" title="Escucha mientras esta pestaña está abierta y solo actúa cuando oye «NEURO». El audio lo procesa el reconocedor del navegador.">
+                <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} />
+                Escucha activa: diga «NEURO, …» {always && <span className="always-dot" aria-label="escuchando" />}{awake && <strong> · le escucho</strong>}
+              </label>
             )}
             <div className="row" style={{ justifyContent: "space-between" }}>
               <label className="switch"><input type="checkbox" checked={voiceOn} onChange={(e) => { setVoiceOn(e.target.checked); if (!e.target.checked && tts) window.speechSynthesis.cancel(); }} /> Voz</label>
@@ -150,9 +258,16 @@ export function FloatingAssistant({ route }: { route: string }) {
           </div>
         </section>
       )}
-      <button className={`assistant-fab${state === "escuchando" ? " listening" : ""}`} onClick={() => setOpen((o) => !o)}
+      {!open && !hint && <div className="voice-hint" role="note">¿En qué puedo ayudarte?
+        <button onClick={dismissHint} aria-label="Ocultar sugerencia"><Icon name="close" size={12} /></button></div>}
+      <button className={`assistant-fab voice-pill${state === "escuchando" || awake ? " listening" : ""}${open ? " is-open" : ""}${always ? " always" : ""}`}
+        title={always ? "Escucha activa: diga «NEURO, …»" : undefined}
+        onClick={() => setOpen((o) => !o)}
         aria-label={open ? "Cerrar asistente NEUROVOICE" : "Abrir asistente NEUROVOICE"} aria-expanded={open}>
-        <Icon name={open ? "close" : "voice"} />
+        <span className="voice-orb"><Icon name={open ? "close" : "mic"} /></span>
+        <span className={`voice-wave${state === "escuchando" || state === "respondiendo" ? " live" : ""}`} aria-hidden>
+          <i /><i /><i /><i /><i /><i /><i /><i /><i />
+        </span>
       </button>
     </>
   );

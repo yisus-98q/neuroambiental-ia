@@ -114,13 +114,14 @@ export default function SimScene3D({ mesh, mode, exaggeration, showContours, con
     if (!el) return;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "low-power" });
+      renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
     } catch {
       setError("Este navegador no pudo iniciar WebGL: el simulador 3D no está disponible en este equipo.");
       return;
     }
     renderer.setPixelRatio(1);
-    renderer.setClearColor(0xcfdce8);
+    // Fondo transparente en tema oscuro. Solo visual: no afecta la física.
+    if (document.documentElement.getAttribute("data-theme") === "dark") renderer.setClearColor(0x000000, 0); else renderer.setClearColor(0xcfdce8, 1);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 2000);
     camera.position.set(0, 90, 120);

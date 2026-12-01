@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -55,6 +56,13 @@ class Settings:
             if o.strip()
         )
     )
+
+    # Supabase (opcional). La clave secreta solo vive en el backend; nunca se envía al navegador.
+    # Se tolera que se pegue la URL de la API REST (…/rest/v1/): se guarda solo la base del proyecto.
+    supabase_url: str = field(default_factory=lambda: re.sub(
+        r"/rest/v1/?$", "", os.environ.get("SUPABASE_URL", "").strip().rstrip("/")))
+    supabase_secret_key: str = field(default_factory=lambda: os.environ.get("SUPABASE_SECRET_KEY", "").strip())
+    supabase_timeout_s: int = field(default_factory=lambda: _int("SUPABASE_TIMEOUT_S", 20))
 
     @property
     def max_upload_bytes(self) -> int:

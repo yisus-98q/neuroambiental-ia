@@ -116,7 +116,7 @@ export function Neuro3DLab() {
           <div className="table-wrap"><table>
             <thead><tr><th></th><th>Terreno</th><th>Elevación</th><th>Malla</th><th>Descarga</th></tr></thead>
             <tbody>{list.map((t) => (
-              <tr key={t.id} style={t.id === selId ? { background: "rgba(0,120,90,.10)" } : undefined}>
+              <tr key={t.id} style={t.id === selId ? { background: "var(--accent-soft)" } : undefined}>
                 <td><button className="btn" onClick={() => setSelId(t.id)} disabled={t.id === selId}>{t.id === selId ? "En visor" : "Ver"}</button></td>
                 <td className="small">{t.title}</td>
                 <td className="small">{t.extra.elevation.min}–{t.extra.elevation.max} m</td>

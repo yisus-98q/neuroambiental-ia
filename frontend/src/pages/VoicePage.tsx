@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { StatusBadge } from "../components/Badges";
 import { ErrorText, Notice } from "../components/Notice";
+import { VoiceNotes } from "../components/VoiceNotes";
 import { post } from "../services/api";
 import type { ModuleInfo } from "../services/types";
 import { useApi } from "../services/useApi";
@@ -177,6 +178,7 @@ export function VoicePage() {
         </form>
         <ErrorText error={error} />
       </div>
+      <VoiceNotes dictation={[...msgs].reverse().find((m) => m.role === "usuario" && m.via === "voz")?.content} />
     </div>
   );
 }

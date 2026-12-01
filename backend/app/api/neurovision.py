@@ -90,3 +90,28 @@ def overlay(record_id: str, _: User = Depends(get_current_user), db: Session = D
         return FileResponse(service.overlay_path(rec), media_type="image/png")
     except FileNotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc
+
+
+@router.get("/engines")
+def engines(_: User = Depends(get_current_user)) -> dict:
+    """Motores de detección disponibles de verdad en este equipo (sin descargar nada)."""
+    from app.modules.neurovision.consolidation import detector_engines
+    return detector_engines()
+
+
+@router.post("/export-features", status_code=201)
+def export_features(user: User = Depends(require_role("analista")), db: Session = Depends(get_db)) -> dict:
+    """Atributos de los resultados → CSV en NEURODATA (mismo flujo de validación) para el dominio «vision» del Training Core."""
+    from app.core.audit import audit
+    from app.modules.neurovision import consolidation as cons
+    from app.neurodata.service import UploadRejected
+    try:
+        rec = cons.export_features(db, user)
+    except cons.ExportError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except UploadRejected as exc:
+        db.rollback()
+        raise HTTPException(422, {"message": "Exportación rechazada por la validación.", "errors": exc.messages}) from exc
+    audit(db, "vision_exportar_atributos", user_id=user.id, target_type="data_record", target_id=rec.id, commit=False)
+    db.commit()
+    return {"id": rec.id, "titulo": rec.title, "sha256": rec.sha256, "simulado": rec.is_simulated}

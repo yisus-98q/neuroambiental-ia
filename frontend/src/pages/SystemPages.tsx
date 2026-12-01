@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { StatusBadge } from "../components/Badges";
 import { CoreOverview } from "../components/CoreOverview";
+import { SupabasePanel } from "../components/SupabasePanel";
+import { ResearchSettings } from "../components/ResearchSettings";
 import { ErrorText, Loading } from "../components/Notice";
 import { canWrite, fmtDate, post, session } from "../services/api";
 import type { ModuleInfo, ReportItem, User } from "../services/types";
@@ -113,6 +115,8 @@ export function SettingsPage() {
         <div className="card"><h2>Sistema</h2><p className="small">Versión: {health.data?.version}<br />Base de datos: {health.data?.database}<br />Estado: {health.data?.status}</p></div>
         <div className="card"><h2>Límites de carga</h2><p className="small">Máx. por archivo: {limits.data?.max_upload_mb} MB<br />Máx. filas CSV: {limits.data?.max_csv_rows}<br />Formatos: {limits.data?.allowed_extensions.join(" ")}</p></div>
       </div>
+      {user && <ResearchSettings isAdmin={isAdmin} myId={user.id} />}
+      {canWrite(user) && <SupabasePanel isAdmin={isAdmin} />}
       {isAdmin && (
         <div className="grid grid-2">
           <div className="card"><h2>Usuarios</h2><table><tbody>{users.data?.map((u) => (

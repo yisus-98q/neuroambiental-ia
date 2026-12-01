@@ -16,6 +16,12 @@ from app.models.operations import (
 from app.models.territory import Coordinate, Source, Territory
 from app.models.validation import Approval, Evaluation, Experiment  # noqa: F401
 from app.models.simulator import SimScenario  # noqa: F401
+from app.models.voice import VoiceNote  # noqa: F401
+from app.models.settings import UserSetting  # noqa: F401
+from app.models.agent import AgentExecution  # noqa: F401
+from app.models.automation import AutomationEvent  # noqa: F401
+from app.models.campaign import ExperimentCampaign  # noqa: F401
+from app.models.agent_memory import AgentMemory  # noqa: F401
 
 __all__ = [
     "AIModel", "Alert", "AlertFollowup", "AuditLog", "Conversation", "ConversationMessage",
