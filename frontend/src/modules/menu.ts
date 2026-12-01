@@ -10,7 +10,7 @@ export const TOP_SECTIONS: { label: string; path: string; icon: string; match: s
   { label: "Análisis", path: "/modulo/neuroprediction", icon: "activity",
     match: ["/modulo/neuroprediction", "/modulo/disasters", "/modulo/environmental", "/modulo/terrain", "/modulo/neurogeo"] },
   { label: "Laboratorio", path: "/lab", icon: "flask",
-    match: ["/lab", "/neurotraining", "/modulo/validation", "/modulo/neuro3d", "/simulador", "/neurocore"] },
+    match: ["/lab", "/neurotraining", "/modulo/validation", "/modulo/neuro3d", "/simulador", "/escenarios", "/neurocore"] },
   { label: "Informes", path: "/informes", icon: "report", match: ["/informes"] },
   { label: "Configuración", path: "/configuracion", icon: "settings", match: ["/configuracion"] },
 ];
@@ -22,6 +22,7 @@ export const MENU_GROUPS: MenuGroup[] = [
     { path: "/neurodata", icon: "data", label: "Datos", moduleKey: "neurodata" },
     { path: "/modulo/neurovision", icon: "eye", label: "Detección", moduleKey: "neurovision" },
     { path: "/simulador", icon: "terrain", label: "Simulaciones", moduleKey: "simulator" },
+    { path: "/escenarios", icon: "cube", label: "Escenarios 3D" },
     { path: "/alertas", icon: "alert", label: "Alertas", moduleKey: "alerts", badge: "alertas" },
     { path: "/informes", icon: "report", label: "Informes" },
     { path: "/neurovoice", icon: "mic", label: "IA Voice", moduleKey: "neurovoice" },

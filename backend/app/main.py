@@ -25,6 +25,7 @@ from app.api import (
     neurotraining,
     neurovision,
     neurovoice,
+    scenariolab,
     simulation,
     simulator,
     supabase,
@@ -77,7 +78,7 @@ def create_app() -> FastAPI:
 
     for module in (system, auth, neurocore, neurodata, alerts, biodiversity, environmental, neurotraining, neuroprediction, neurovision,
                    neuro3d, simulation, simulator, terrain, construction, disasters, validation,
-                   neurovoice, territories, voicenotes, supabase, lab, automation):
+                   neurovoice, territories, voicenotes, supabase, lab, automation, scenariolab):
         app.include_router(module.router)
 
     _mount_frontend(app)

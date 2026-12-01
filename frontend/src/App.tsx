@@ -12,6 +12,7 @@ import { VoicePage } from "./pages/VoicePage";
 import { TrainingCenter } from "./pages/TrainingCenter";
 import { SimulatorPage } from "./pages/SimulatorPage";
 import { NeuroLab } from "./pages/NeuroLab";
+import { EscenariosLab } from "./pages/EscenariosLab";
 import { api, session, setUnauthorizedHandler } from "./services/api";
 import { loadResearch } from "./services/research";
 import { go, useHashRoute } from "./services/router";
@@ -29,6 +30,7 @@ function Page({ route }: { route: string }) {
     case "/neurotraining": return <TrainingCenter />;
     case "/neurovoice": return <VoicePage />;
     case "/simulador": return <SimulatorPage />;
+    case "/escenarios": return <EscenariosLab />;
     case "/informes": return <ReportsPage />;
     case "/configuracion": return <SettingsPage />;
     default: return <div className="card"><h1>Página no encontrada</h1><a href="#/inicio">Volver al inicio</a></div>;

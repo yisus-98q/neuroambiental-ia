@@ -210,6 +210,7 @@ function View({ view }: { view: string }) {
     case "3d": return (
       <div className="grid grid-2">
         <a className="card lab-link" href="#/modulo/neuro3d"><Icon name="cube" size={26} /><div><h2>NEURO 3D LAB</h2><p className="small muted">DEM, escenarios heurísticos, flujo D8, NDVI y cambios.</p></div></a>
+        <a className="card lab-link" href="#/escenarios"><Icon name="cube" size={26} /><div><h2>Laboratorio de escenarios</h2><p className="small muted">Ciudad sintética de bloques: caída de rocas, huayco, inundación, deslizamiento, polvo y comparador de medidas.</p></div></a>
         <a className="card lab-link" href="#/simulador"><Icon name="terrain" size={26} /><div><h2>Simulador territorial 3D</h2><p className="small muted">Caída de rocas (masa concentrada), escenarios A–D, obstáculos y reproducción.</p></div></a>
       </div>
     );

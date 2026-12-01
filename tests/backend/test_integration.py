@@ -23,6 +23,8 @@ WRITE_FOR_READER = {
     ("POST", "/api/auth/logout"), ("POST", "/api/neurovoice/chat"), ("POST", "/api/neurocore/interpret"),
     # NEURO 3D SIMULATOR: cálculos de solo lectura (no escriben en la base ni en disco).
     ("POST", "/api/simulator/parameters/validate"), ("POST", "/api/simulator/terrain/check"),
+    # NEURO 3D LAB · escenarios sintéticos: solo calculan (no escriben en la base ni en disco).
+    ("POST", "/api/escenarios/simular"), ("POST", "/api/escenarios/comparar"),
     # Voice Notes: cada usuario crea sus propias notas (solo las ve él y el administrador).
     ("POST", "/api/voice-notes"),
     # Modo Analítica e Investigación: el lector puede pedirlo, pero el servidor lo rechaza con 403 por su rol.

@@ -37,6 +37,7 @@ SECTIONS: list[tuple[str, str, tuple[str, ...]]] = [
     ("/alertas", "el centro de alertas", ("alerta", "alertas", "avisos")),
     ("/neurodata", "NEURODATA (datos)", ("datos", "dato", "neurodata", "datasets", "dataset", "cargar archivo")),
     ("/lab", "NEURO LAB", ("laboratorio", "lab", "neuro lab", "neurolab", "investigacion")),
+    ("/escenarios", "el laboratorio de escenarios 3D", ("escenarios", "ciudad sintetica", "catastrofes", "laboratorio de escenarios")),
     ("/simulador", "el simulador 3D", ("simulador", "simulacion", "simulaciones", "3d", "rocas", "rockfall")),
     ("/configuracion", "Configuración", ("configuracion", "ajustes", "opciones", "preferencias")),
     ("/informes", "los informes", ("informe", "informes", "reporte", "reportes")),
