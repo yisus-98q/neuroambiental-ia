@@ -18,6 +18,7 @@ from app.modules.neuroprediction.descriptor import DESCRIPTOR as NEUROPREDICTION
 from app.modules.neurovision.descriptor import DESCRIPTOR as NEUROVISION
 from app.modules.neurotraining.descriptor import DESCRIPTOR as NEUROTRAINING
 from app.modules.neurovoice.descriptor import DESCRIPTOR as NEUROVOICE
+from app.modules.rocklab.descriptor import DESCRIPTOR as ROCKLAB
 from app.modules.simulator.descriptor import DESCRIPTOR as SIMULATOR
 from app.modules.terrain.descriptor import DESCRIPTOR as TERRAIN
 from app.modules.validation.descriptor import DESCRIPTOR as VALIDATION
@@ -49,8 +50,8 @@ def build_registry() -> ModuleRegistry:
     Esto impide dependencias circulares por construcción."""
     reg = ModuleRegistry()
     for d in (NEURODATA, ALERTS, ENVIRONMENTAL, TERRAIN, BIODIVERSITY, NEUROGEO, MINING, DISASTERS,
-              CONSTRUCTION, NEUROTRAINING, NEUROVISION, NEUROINDUSTRIAL, NEURO3D, NEUROPREDICTION, NEUROVOICE,
-              VALIDATION, SIMULATOR):
+              CONSTRUCTION, NEUROTRAINING, ROCKLAB, NEUROVISION, NEUROINDUSTRIAL, NEURO3D, NEUROPREDICTION,
+              NEUROVOICE, VALIDATION, SIMULATOR):
         reg.register(d)
     return reg
 

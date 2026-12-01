@@ -19,3 +19,6 @@ data/uploads/*
 !data/uploads/.gitkeep
 *.tsbuildinfo
 data/backups/
+# Laboratorio NEURO ROCK: datos derivados, DB, checkpoints y resultados
+data/rocklab/
+_tmp_*.py
