@@ -162,7 +162,8 @@ SPECS: list[TableSpec] = [
     TableSpec("sv_approvals", _stream(Approval)),
     TableSpec("sim_scenarios", _sorted(SimScenario, "parent_id")),
     TableSpec("reports", _stream(Report)),
-    TableSpec("voice_notes", _stream(VoiceNote)),
+    # El audio de las notas es local: nunca se envía (ni su ruta) a Supabase.
+    TableSpec("voice_notes", _stream(VoiceNote, lambda n: row_of(n, exclude=("audio_path", "audio_sha256", "audio_bytes")))),
     TableSpec("audit_logs", _stream(AuditLog, order=AuditLog.at)),
 ]
 TABLES = [s.remote for s in SPECS]

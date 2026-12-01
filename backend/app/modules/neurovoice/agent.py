@@ -225,7 +225,7 @@ TOOLS: dict[str, Tool] = {t.key: t for t in [
         "quiero ver los datos", "abre neurodata", "ir al laboratorio", "abre neuro lab", "abre el simulador",
         "llevame a la configuracion", "abre los informes", "ve al inicio", "vuelve al dashboard", "ir al panel principal",
         "abre el entrenamiento", "muestrame la seccion de deteccion", "abre la validacion", "navega a simulaciones",
-        "entra a configuracion", "pasa a la pagina de informes", "abre la pagina de datos", "quiero ir al mapa",
+        "entra a configuracion", "pasa a la pagina de informes", "abre la pagina de datos", "quiero ir al mapa", "ensename el simulador", "ensename el mapa", "muestrame el simulador 3d",
         "llevame a neurocore", "muestra la pantalla de alertas"], run=_navegar, args=_navegar_args),
     Tool("resumen_sistema", "Resumen con cifras reales", [
         "dame un resumen", "resumen del sistema", "como esta el sistema", "cuentame el estado general",
@@ -331,6 +331,8 @@ def _confirm_text(tool: Tool, args: dict) -> str:
     if tool.key == "n8n_ejecutar":
         return (f"¿Ejecuto en n8n el workflow «{args.get('nombre')}»?" if args.get("nombre")
                 else "No identifico el workflow en el registro. ¿Continúo para que se lo indique?")
+    if tool.key == "olvidar":
+        return "¿Borro TODA su memoria de proyecto?" if args.get("todo") else f"¿Olvido lo que coincida con «{args.get('texto', '')}»?"
     if tool.key == "sincronizar_supabase":
         return "¿Envío la base local a Supabase? No se borra nada; se actualizan las filas existentes."
     return f"¿Confirma: {tool.description.lower()}?"
@@ -521,3 +523,75 @@ TOOLS["estado_campanas"] = Tool("estado_campanas", "Progreso de las campañas de
     "como va la campana", "estado de los experimentos", "cuantos experimentos van", "progreso de la campana de entrenamiento",
     "como van los entrenamientos", "revisa las campanas de experimentos", "termino la campana"],
     min_role="analista", run=_campanas)
+
+
+# ───────────── NEURO MEMORY (memoria de proyecto por usuario) ─────────────
+_SECRET_LIKE = re.compile(r"(sb_secret_|sk-[a-z0-9]|api[_ ]?key|contrase|password|clave secreta|token|eyJhbGci)", re.I)
+MEMORY_MAX = 200
+
+
+def _recordar_args(text: str) -> dict:
+    m = re.search(r"(?:recuerda|memoriza|ten en cuenta|no olvides)\w*\s*(?:que|:)?\s*(.+)", text, flags=re.I)
+    return {"texto": (m.group(1) if m else text).strip()[:500]}
+
+
+def _recordar(db: Session, user: User, a: dict) -> Result:
+    from app.models.agent_memory import AgentMemory
+    texto = (a.get("texto") or "").strip()
+    if not texto:
+        return Result("¿Qué quiere que recuerde?")
+    if _SECRET_LIKE.search(texto):
+        return Result("No guardo claves, contraseñas ni tokens en la memoria. Use el archivo .env del servidor.")
+    n = db.scalar(select(func.count()).select_from(AgentMemory).where(AgentMemory.user_id == user.id)) or 0
+    if n >= MEMORY_MAX:
+        return Result(f"La memoria tiene el máximo de {MEMORY_MAX} notas. Pídame que olvide alguna.")
+    db.add(AgentMemory(user_id=user.id, text=texto, origin="agente"))
+    db.commit()
+    return Result(f"Lo recordaré: «{texto[:120]}».")
+
+
+def _memoria(db: Session, user: User, a: dict) -> Result:
+    from app.models.agent_memory import AgentMemory
+    rows = db.scalars(select(AgentMemory).where(AgentMemory.user_id == user.id)
+                      .order_by(AgentMemory.created_at.desc()).limit(10)).all()
+    if not rows:
+        return Result("No tengo nada guardado en su memoria de proyecto.")
+    return Result("Recuerdo: " + "; ".join(f"«{r.text[:100]}»" for r in rows) + ".", data={"n": len(rows)})
+
+
+def _olvidar_args(text: str) -> dict:
+    m = re.search(r"(?:olvida|borra|elimina)\w*\s*(?:lo de|la nota|el recuerdo|que)?\s*(.*)", text, flags=re.I)
+    q = (m.group(1) if m else "").strip()
+    return {"texto": q[:200], "todo": bool(re.search(r"\b(todo|toda la memoria|todos)\b", norm(text)))}
+
+
+def _olvidar(db: Session, user: User, a: dict) -> Result:
+    from app.models.agent_memory import AgentMemory
+    stmt = select(AgentMemory).where(AgentMemory.user_id == user.id)
+    if not a.get("todo"):
+        q = (a.get("texto") or "").strip()
+        if not q:
+            return Result("Dígame qué debo olvidar (por ejemplo «olvida lo de la quebrada») o «olvida todo».")
+        stmt = stmt.where(AgentMemory.text.ilike(f"%{q}%"))
+    rows = db.scalars(stmt).all()
+    for r in rows:
+        db.delete(r)
+    db.commit()
+    return Result(f"Olvidé {len(rows)} nota(s) de la memoria." if rows else "No encontré nada que coincida.")
+
+
+TOOLS.update({t.key: t for t in [
+    Tool("recordar", "Guardar un dato en la memoria de proyecto", [
+        "recuerda que la zona de estudio es huaraz", "memoriza que uso la division espacial", "ten en cuenta que el dem es glo30",
+        "recuerda que prefiero informes cortos", "no olvides que el modelo base es random forest", "recuerda esto",
+        "recuerda que trabajo en la cuenca del rio", "recuerda que la clave del proyecto es esta", "acuerdate que el area es ancash",
+        "guarda en tu memoria que el equipo principal tiene 32 gb", "recuerda que mi zona es la quebrada",
+        "recuerda que el inventario es de ingemmet", "recuerda que el usuario prefiere voz"],
+        run=_recordar, args=_recordar_args),
+    Tool("consultar_memoria", "Qué recuerda el agente", [
+        "que recuerdas", "que tienes en memoria", "que sabes de mi proyecto", "muestrame la memoria", "lo que te pedi recordar"],
+        run=_memoria),
+    Tool("olvidar", "Borrar datos de la memoria de proyecto", [
+        "olvida lo de huaraz", "borra la memoria", "olvida todo", "elimina el recuerdo del dem", "olvida eso"],
+        confirm=True, run=_olvidar, args=_olvidar_args),
+]})

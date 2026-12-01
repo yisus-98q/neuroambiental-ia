@@ -1,16 +1,55 @@
 import { useState, type FormEvent } from "react";
-import { fmtDate, post } from "../services/api";
+import { apiBlobUrl, fmtDate, post, session } from "../services/api";
 import { useApi } from "../services/useApi";
 import { EmptyState } from "./EmptyState";
 import { ErrorText, Loading } from "./Notice";
 
 interface Note {
+  audio?: boolean; audio_bytes?: number | null;
   id: string; created_at: string; title: string; body: string; language: string;
   transcript: string | null; transcript_consent: boolean; linked_type: string | null; linked_id: string | null;
 }
 const LINKS: [string, string][] = [["", "Sin vínculo"], ["data_record", "Registro de datos"], ["event", "Evento"],
   ["alert", "Alerta"], ["run", "Ejecución"], ["experiment", "Experimento"], ["scenario", "Escenario"], ["report", "Informe"]];
 const EMPTY = { title: "", body: "", transcript: "", consent: false, linked_type: "", linked_id: "" };
+
+/** Grabación de audio local para una nota propia (MediaRecorder). Requiere consentimiento explícito. */
+function Recorder({ noteId, has, onDone }: { noteId: string; has: boolean; onDone: () => void }) {
+  const [rec, setRec] = useState<MediaRecorder | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const supported = typeof window !== "undefined" && "MediaRecorder" in window && !!navigator.mediaDevices?.getUserMedia;
+  async function start() {
+    setErr(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mr = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      mr.ondataavailable = (e) => chunks.push(e.data);
+      mr.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: (mr.mimeType || "audio/webm").split(";")[0] });
+        const fd = new FormData(); fd.append("file", blob, "nota.webm"); fd.append("consent", "true");
+        const res = await fetch(`/api/voice-notes/${noteId}/audio`, { method: "POST", body: fd, headers: { Authorization: `Bearer ${session.token() ?? ""}` } });
+        if (!res.ok) setErr((await res.json().catch(() => ({ detail: "Error al guardar" }))).detail); else onDone();
+        setRec(null);
+      };
+      mr.start(); setRec(mr);
+      window.setTimeout(() => { if (mr.state === "recording") mr.stop(); }, 120_000);   // máx. 2 min
+    } catch { setErr("No se pudo acceder al micrófono (permiso denegado o sin dispositivo)."); }
+  }
+  async function play() { try { new Audio(await apiBlobUrl(`/api/voice-notes/${noteId}/audio`)).play(); } catch (e) { setErr((e as Error).message); } }
+  if (!supported) return null;
+  return (
+    <span className="row small" style={{ gap: 6 }}>
+      {has && <button className="btn btn-ghost" style={{ padding: "2px 10px" }} onClick={play}>▶ Escuchar</button>}
+      {rec ? <button className="btn" style={{ padding: "2px 10px" }} onClick={() => rec.stop()}>■ Detener y guardar</button> : (<>
+        <label><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> Autorizo guardar el audio</label>
+        <button className="btn btn-ghost" style={{ padding: "2px 10px" }} disabled={!consent} onClick={start}>● {has ? "Regrabar" : "Grabar"}</button></>)}
+      {err && <span className="error">{err}</span>}
+    </span>
+  );
+}
 
 /** Voice Notes: notas propias, con transcripción solo si el usuario da su consentimiento explícito. */
 export function VoiceNotes({ dictation }: { dictation?: string }) {
@@ -64,6 +103,7 @@ export function VoiceNotes({ dictation }: { dictation?: string }) {
               {n.linked_type && <span className="muted"> · {n.linked_type} {n.linked_id?.slice(0, 8)}…</span>}
               {n.body && <p style={{ margin: "4px 0" }}>{n.body}</p>}
               {n.transcript && <p className="muted" style={{ margin: "4px 0" }}>Transcripción: {n.transcript}</p>}
+              <Recorder noteId={n.id} has={!!n.audio} onDone={notes.reload} />
             </div>
           ))}</div>
         )}

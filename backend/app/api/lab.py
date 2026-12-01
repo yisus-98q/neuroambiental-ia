@@ -155,6 +155,7 @@ def hardware_manager(_: User = Depends(research.require_research)) -> dict:
 
 # ───────────── Experiment Manager (NEURO AUTOEXPERIMENT ENGINE) ─────────────
 class CampaignIn(BaseModel):
+    dominio: str | None = None
     nombre: str
     dataset_id: str
     tarea: str
@@ -194,7 +195,8 @@ def create_campaign(body: CampaignIn, user: User = Depends(research.require_rese
     try:
         c = cmp.create(db, user, name=body.nombre, dataset_id=body.dataset_id, task=body.tarea, target=body.objetivo,
                        features=body.variables, space={"algorithms": body.algoritmos, "splits": body.divisiones,
-                                                       "n_seeds": body.n_semillas, "ablation": body.ablacion})
+                                                       "n_seeds": body.n_semillas, "ablation": body.ablacion,
+                                                       "domain": body.dominio})
     except (cmp.CampaignError, ValueError) as exc:
         raise HTTPException(422, str(exc)) from exc
     audit(db, "campana_crear", user_id=user.id, target_type="campaign", target_id=c.id, details={"experimentos": len(c.plan)})
@@ -224,3 +226,52 @@ def campaign_action(cid: str, body: CampaignAction, user: User = Depends(researc
     if c.status == "en_cola":
         cmp.ensure_worker()
     return cmp.public(c)
+
+
+# ───────────── Training Core por dominio y Dataset Lab ─────────────
+@router.get("/domains")
+def domains(_: User = Depends(research.require_research)) -> list[dict]:
+    from app.modules.neurotraining import domains as dm
+    return dm.public()
+
+
+@router.get("/datasets")
+def dataset_registry(_: User = Depends(research.require_research), db: Session = Depends(get_db)) -> dict:
+    """Registro de datasets con procedencia, licencia, SHA-256, calidad y separación real/simulado."""
+    from app.models import Source
+    srcs = {s.id: s for s in db.scalars(select(Source))}
+    rows = db.scalars(select(DataRecord).order_by(DataRecord.received_at.desc()).limit(500)).all()
+    return {
+        "datasets": [{"id": r.id, "titulo": r.title, "tipo": r.data_type, "simulado": r.is_simulated,
+                      "validacion": r.validation_status, "calidad": r.quality, "sha256": r.sha256, "bytes": r.file_size,
+                      "recibido": r.received_at, "observado": r.observed_at, "fuente_id": r.source_id,
+                      "fuente": srcs[r.source_id].name if r.source_id in srcs else None} for r in rows],
+        "fuentes": [{"id": s.id, "nombre": s.name, "tipo": s.kind, "licencia": s.license, "terminos_revisados": s.terms_reviewed,
+                     "url": s.url, "notas": s.notes} for s in srcs.values()],
+    }
+
+
+class LicenseIn(BaseModel):
+    licencia: str
+    terminos_revisados: bool
+    notas: str = ""
+
+
+@router.post("/sources/{source_id}/license")
+def review_license(source_id: str, body: LicenseIn, admin: User = Depends(require_role("admin")),
+                   db: Session = Depends(get_db)) -> dict:
+    """Revisión de licencia de una fuente (solo administrador; auditada). Habilita o bloquea usos como subir a Storage."""
+    from app.models import Source
+    s = db.get(Source, source_id)
+    if s is None:
+        raise HTTPException(404, "Fuente no encontrada.")
+    if not body.licencia.strip() or len(body.licencia) > 128:
+        raise HTTPException(422, "Indique la licencia (máx. 128 caracteres).")
+    before = {"licencia": s.license, "revisada": s.terms_reviewed}
+    s.license, s.terms_reviewed = body.licencia.strip(), body.terminos_revisados
+    if body.notas.strip():
+        s.notes = (s.notes + "\n" if s.notes else "") + body.notas.strip()[:1000]
+    audit(db, "licencia_revisar", user_id=admin.id, target_type="source", target_id=s.id, commit=False,
+          details={"antes": before, "despues": {"licencia": s.license, "revisada": s.terms_reviewed}})
+    db.commit()
+    return {"id": s.id, "licencia": s.license, "terminos_revisados": s.terms_reviewed}

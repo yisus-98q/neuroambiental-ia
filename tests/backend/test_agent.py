@@ -26,6 +26,8 @@ HELD_OUT = [
     ("prepárame una simulación de rocas", "preparar_simulacion"),
     ("explica cómo salió la simulación", "explicar_simulacion"),
     ("¿cómo van los experimentos de la campaña?", "estado_campanas"),
+    ("recuerda que trabajo en la cuenca del Santa", "recordar"),
+    ("¿qué tienes guardado de mi proyecto?", "consultar_memoria"),
 ]
 
 

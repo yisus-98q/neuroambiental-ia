@@ -84,6 +84,9 @@ export function ExperimentManager() {
   const list = useApi<Campaign[]>("/api/lab/campaigns");
   const csvs = useApi<DataRecord[]>("/api/neurodata/records?limit=200&data_type=csv");
   const [sel, setSel] = useState<string | null>(null);
+  const doms = useApi<{ clave: string; nombre: string; tarea: string; objetivo_ejemplo: string; variables_ejemplo: string[];
+    divisiones: string[]; algoritmos: string[]; metrica: string; limitaciones: string }[]>("/api/lab/domains");
+  const [dom, setDom] = useState("");
   const [f, setF] = useState({ nombre: "", dataset_id: "", tarea: "clasificacion", objetivo: "", variables: "",
     algoritmos: ["random_forest", "regresion_logistica"], divisiones: ["aleatorio", "espacial"], n_semillas: 3, ablacion: false });
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +97,7 @@ export function ExperimentManager() {
   async function create(e: FormEvent) {
     e.preventDefault(); setError(null); setBusy(true);
     try {
-      const c = await post<Campaign>("/api/lab/campaigns", { ...f, variables: f.variables.split(",").map((v) => v.trim()).filter(Boolean) });
+      const c = await post<Campaign>("/api/lab/campaigns", { ...f, dominio: dom || null, variables: f.variables.split(",").map((v) => v.trim()).filter(Boolean) });
       setSel(c.id); list.reload();
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   }
@@ -108,6 +111,14 @@ export function ExperimentManager() {
       <div className="grid grid-2">
         <form className="card stack" onSubmit={create}>
           <h2>Nueva campaña</h2>
+          <div className="field"><label htmlFor="c-dm">Dominio (plantilla del Training Core)</label>
+            <select id="c-dm" value={dom} onChange={(e) => {
+              const d = doms.data?.find((x) => x.clave === e.target.value); setDom(e.target.value);
+              if (d) setF({ ...f, tarea: d.tarea, objetivo: f.objetivo || d.objetivo_ejemplo, variables: f.variables || d.variables_ejemplo.join(", "),
+                algoritmos: d.algoritmos, divisiones: d.divisiones });
+            }}><option value="">Sin plantilla</option>{doms.data?.map((d) => <option key={d.clave} value={d.clave}>{d.nombre}</option>)}</select></div>
+          {dom && doms.data && (() => { const d = doms.data.find((x) => x.clave === dom)!; return (
+            <p className="small muted" style={{ margin: 0 }}>Métrica principal: {d.metrica}. {d.limitaciones}</p>); })()}
           <div className="field"><label htmlFor="c-n">Nombre</label><input id="c-n" required maxLength={160} value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} /></div>
           <div className="field"><label htmlFor="c-d">Dataset (CSV válido)</label>
             <select id="c-d" required value={f.dataset_id} onChange={(e) => setF({ ...f, dataset_id: e.target.value })}>

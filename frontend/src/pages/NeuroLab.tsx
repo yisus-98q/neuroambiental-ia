@@ -4,11 +4,11 @@ import { Icon } from "../components/Icon";
 import { ErrorText, Loading, Notice } from "../components/Notice";
 import { VoiceNotes } from "../components/VoiceNotes";
 import { ExperimentManager } from "../components/ExperimentManager";
+import { AgentPanel, DatasetLab } from "../components/LabPanels";
 import { fmtDate } from "../services/api";
 import { setResearch, useResearch } from "../services/research";
 import { useApi } from "../services/useApi";
 import { ModulePage } from "./ModulePage";
-import { NeurodataPage } from "./NeurodataPage";
 import { ReportsPage } from "./SystemPages";
 import { TrainingCenter } from "./TrainingCenter";
 
@@ -18,7 +18,7 @@ import { TrainingCenter } from "./TrainingCenter";
 const VIEWS = [
   ["overview", "Overview", "chart"], ["datasets", "Dataset Lab", "data"], ["training", "Training Lab", "brain"],
   ["experimentos", "Experiment Manager", "activity"], ["validacion", "Validation Lab", "check"],
-  ["modelos", "Model Registry", "cube"], ["notebooks", "Notebook Lab", "report"], ["voz", "Voice Notes", "mic"],
+  ["modelos", "Model Registry", "cube"], ["notebooks", "Notebook Lab", "report"], ["voz", "Voice Notes", "mic"], ["agente", "Agente", "brain"],
   ["3d", "NEURO 3D Lab", "terrain"], ["informes", "Reports", "report"], ["automatizacion", "Automatización", "activity"], ["hardware", "Hardware", "bolt"],
 ] as const;
 
@@ -200,7 +200,8 @@ function AutomationView() {
 
 function View({ view }: { view: string }) {
   switch (view) {
-    case "datasets": return <NeurodataPage />;
+    case "datasets": return <DatasetLab />;
+    case "agente": return <AgentPanel />;
     case "training": return <TrainingCenter />;
     case "experimentos": return <div className="stack"><ExperimentManager /><ExperimentsView /></div>;
     case "validacion": return <ModulePage moduleKey="validation" />;

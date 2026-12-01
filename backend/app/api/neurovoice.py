@@ -123,3 +123,24 @@ def agent_executions(limit: int = 30, user: User = Depends(get_current_user), db
         stmt = stmt.where(AgentExecution.user_id == user.id)
     return [{"id": e.id, "fecha": e.created_at, "usuario": e.user_id, "solicitud": e.request, "estado": e.state,
              "proveedor": e.provider, "duracion_ms": e.duration_ms, "pasos": e.plan} for e in db.scalars(stmt)]
+
+
+@router.get("/agent/memory")
+def agent_memory(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list[dict]:
+    """Memoria de proyecto del usuario (consultable y borrable por él mismo)."""
+    from app.models.agent_memory import AgentMemory
+
+    rows = db.scalars(select(AgentMemory).where(AgentMemory.user_id == user.id).order_by(AgentMemory.created_at.desc()))
+    return [{"id": m.id, "texto": m.text, "origen": m.origin, "fecha": m.created_at} for m in rows]
+
+
+@router.post("/agent/memory/{memory_id}/delete")
+def agent_memory_delete(memory_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    from app.models.agent_memory import AgentMemory
+
+    m = db.get(AgentMemory, memory_id)
+    if m is None or m.user_id != user.id:
+        raise HTTPException(404, "Nota de memoria no encontrada.")
+    db.delete(m)
+    db.commit()
+    return {"ok": True}

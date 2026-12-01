@@ -31,6 +31,10 @@ WRITE_FOR_READER = {
     ("POST", "/api/lab/settings"),
     # Agente NEUROVOICE: cualquier usuario puede pedir; cada herramienta verifica su rol en el servidor.
     ("POST", "/api/neurovoice/agent"), ("POST", "/api/neurovoice/agent/confirm"),
+    # Memoria de proyecto: cada usuario borra solo sus propias notas.
+    ("POST", "/api/neurovoice/agent/memory/{memory_id}/delete"),
+    # Audio de Voice Notes: solo el dueño de la nota (otros reciben 404).
+    ("POST", "/api/voice-notes/{note_id}/audio"),
 }
 FAKE_ID = "0" * 32
 

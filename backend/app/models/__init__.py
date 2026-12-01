@@ -21,6 +21,7 @@ from app.models.settings import UserSetting  # noqa: F401
 from app.models.agent import AgentExecution  # noqa: F401
 from app.models.automation import AutomationEvent  # noqa: F401
 from app.models.campaign import ExperimentCampaign  # noqa: F401
+from app.models.agent_memory import AgentMemory  # noqa: F401
 
 __all__ = [
     "AIModel", "Alert", "AlertFollowup", "AuditLog", "Conversation", "ConversationMessage",

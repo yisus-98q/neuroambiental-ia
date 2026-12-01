@@ -25,3 +25,6 @@ class VoiceNote(IdMixin, TimestampMixin, Base):
     transcript_consent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     linked_type: Mapped[str | None] = mapped_column(String(16))
     linked_id: Mapped[str | None] = mapped_column(String(32))
+    audio_path: Mapped[str | None] = mapped_column(String(256))        # relativo a uploads_dir; local, nunca se sincroniza
+    audio_sha256: Mapped[str | None] = mapped_column(String(64))
+    audio_bytes: Mapped[int | None] = mapped_column()
