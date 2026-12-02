@@ -12,3 +12,5 @@ rasterio>=1.4,<2
 scikit-learn>=1.5,<2
 # Fase 4 (integración avanzada): visión artificial (autorizado por el usuario).
 opencv-python-headless>=4.10,<5
+# ROCK LAB (experimentos tabulares).
+pandas>=3.0,<4
