@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.models import User
 from app.models.agent import AgentExecution
 from app.modules.neurovoice import agent as ag
+from app.modules.neurovoice import local_llm
 from app.modules.neurovoice.providers import active_provider
 
 MAX_STEPS = 4
@@ -81,7 +82,8 @@ def _run_tool(db: Session, user: User, step: dict, args: dict) -> None:
 
 
 def _advance(db: Session, user: User, steps: list[dict], start: int,
-             last_module: str | None = None, ctx: dict | None = None) -> tuple[str, dict | None]:
+             last_module: str | None = None, ctx: dict | None = None,
+             history: list[dict] | None = None) -> tuple[str, dict | None]:
     """Ejecuta pasos desde `start`. Se detiene en el primero que requiere confirmación."""
     from app.modules.neurovoice.service import build_reply
     from app.neurocore.registry import registry
@@ -94,6 +96,14 @@ def _advance(db: Session, user: User, steps: list[dict], start: int,
             reply, it = build_reply(db, s["texto"], registry, last_module=last_module)   # pregunta de conocimiento
             s.update(estado="COMPLETED", herramienta="consulta_general", respuesta=reply, delegado=True,
                      modulo=it.module_key)
+            if it.intent == "desconocida" and local_llm.enabled():
+                # Ninguna herramienta ni regla encaja: conversa el modelo libre local, anclado al estado real.
+                try:
+                    r = local_llm.chat(s["texto"], local_llm.system_context(db, registry), history)
+                    s.update(herramienta="conversacion_llm_local", respuesta=f"{r['texto']} ({local_llm.NOTE})",
+                             llm={"modelo": r["modelo"], "ms": r["ms"]})
+                except RuntimeError as exc:      # modo alternativo: se queda la respuesta de reglas
+                    s["llm_error"] = str(exc)
             continue
         if not ag.allowed(user, tool):
             s.update(estado="DENIED", respuesta=f"Sin permiso para «{tool.description.lower()}»: requiere el rol {tool.min_role}.")
@@ -145,7 +155,7 @@ def run(db: Session, user: User, text: str, history: list[dict] | None = None, l
     text, previous = resolve_followup(text, history)
     steps = [_step(i + 1, t, previous) for i, t in enumerate(split_tasks(text))]
     ex = AgentExecution(user_id=user.id, request=text[:2000], provider=active_provider().key, state="PLANNING")
-    state, pending = _advance(db, user, steps, 0, last_module, ctx)
+    state, pending = _advance(db, user, steps, 0, last_module, ctx, history)
     _save(db, ex, steps, state, t0)
     if pending:
         with _LOCK:

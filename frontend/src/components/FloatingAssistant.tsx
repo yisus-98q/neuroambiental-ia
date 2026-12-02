@@ -5,7 +5,7 @@ import { loadResearch } from "../services/research";
 import { Icon } from "./Icon";
 import { AssistantSphere } from "./assistant/AssistantSphere";
 import { cssFallbackState, deriveSphereState, OUTCOME_MS, STATE_LABEL as SPHERE_LABEL, type Outcome } from "./assistant/sphereStates";
-import { voice, type SttSession, type TtsHandle } from "./assistant/voice";
+import { probePiper, voice, type SttSession, type TtsHandle } from "./assistant/voice";
 import { VoiceSphere } from "./VoiceSphere";
 
 /* Asistente flotante NEUROVOICE IA (Fase 5 de NEUROAMBIENTAL IA 2.0).
@@ -50,6 +50,7 @@ export function FloatingAssistant({ route }: { route: string }) {
   // la ampliación pide que la esfera aparezca al centro al entrar; solo la primera vez por sesión del navegador
   const [open, setOpen] = useState(() => { try { return sessionStorage.getItem("neurovoice_visto") === null; } catch { return false; } });
   useEffect(() => { try { sessionStorage.setItem("neurovoice_visto", "si"); } catch { /* sin almacenamiento: se queda como está */ } }, []);
+  useEffect(() => { void probePiper(); }, []);   // ya hay sesión: ¿el backend tiene la voz Piper?
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [state, setState] = useState<State>("inactivo");

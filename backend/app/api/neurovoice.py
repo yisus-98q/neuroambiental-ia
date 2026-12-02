@@ -130,8 +130,36 @@ def agent_provider(_: User = Depends(get_current_user)) -> dict:
 
     from app.modules.neurovoice import providers
 
+    from app.modules.neurovoice import local_llm
+
     return {"solicitado": providers.requested(), "activo": providers.active_provider().key,
-            "proveedores": [asdict(p) for p in providers.status()]}
+            "proveedores": [asdict(p) for p in providers.status()], "llm_local": local_llm.status()}
+
+
+class TtsIn(BaseModel):
+    texto: str = Field(min_length=1, max_length=1500)
+    velocidad: float = Field(default=0.9, ge=0.5, le=1.5)
+
+
+@router.get("/tts/estado")
+def tts_status(_: User = Depends(get_current_user)) -> dict:
+    from app.modules.neurovoice import piper_tts
+    return piper_tts.status()
+
+
+@router.post("/tts")
+def tts(body: TtsIn, _: User = Depends(get_current_user)):
+    """Voz femenina local (Piper). Si no está disponible responde 503 y el navegador usa su propia voz."""
+    from fastapi.responses import Response
+
+    from app.modules.neurovoice import piper_tts
+    try:
+        wav = piper_tts.synthesize(body.texto, body.velocidad)
+    except (RuntimeError, OSError) as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return Response(content=wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/agent/executions")
