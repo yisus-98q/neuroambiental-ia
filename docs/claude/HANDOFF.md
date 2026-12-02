@@ -134,9 +134,19 @@ Plan completo (fases B–I, 14 herramientas, riesgos y pruebas) en la nota de Ob
   (Ejecutando acción autorizada…), historial, contexto al cambiar de pantalla. Corregida una carrera: la voz vieja
   pisaba el estado tras confirmar. **No verificado**: LISTENING con micrófono real (requiere hablar) y el rendimiento
   (fps) del 3D en la laptop de 16 GB. Pruebas: `frontend/tests/sphereStates.test.ts` (5) + typecheck + build.
-- [ ] C — Chat y contexto de
-  simulación/territorio · [ ] D — 14 herramientas reales + slot-filling · [ ] E — Simulaciones por conversación ·
-  [ ] F — Explicaciones desde `docs/` · [ ] G — Geoespacial, matriz de riesgo, informes · [ ] H — Interfaces STT/TTS y
+- [x] C — Contexto de la conversación: el agente guarda un `contexto` (fenómeno, parámetros, última simulación) en el
+  `meta` del último mensaje del asistente y lo recibe solo en las herramientas con `needs_ctx` (no entra en el plan
+  guardado). Cada conversación tiene el suyo (`orchestrator.run(..., context=)`, `api/neurovoice.py`).
+- [~] D/E — Herramientas reales sobre NEUROSIM (`neurovoice/territorial_tools.py`): `simulacion_preparar` (completa lo
+  que falta con valores por defecto declarados, pregunta el fenómeno), `simulacion_ejecutar` (rol analista; ejecuta
+  `scenarios.run` A/B/C con `jobs.exclusive`, como el API), `simulacion_resultados`, `explicar_vulnerabilidad`
+  (solo datos calculados). El resultado completo queda en memoria por usuario (`GET /api/neurosim/asistente/ultimo`) y
+  NEUROSIM tiene el botón «Cargar la simulación del asistente» (también se carga solo al llegar desde el asistente).
+  Honestidad: el territorio es un valle SINTÉTICO; no hay territorio real ni coordenadas todavía (fase G).
+  Pruebas: `tests/backend/test_territorial.py` (7). Suite completa: **337 OK, 1 omitida**.
+  Faltan de las 14 herramientas: explain_platform, explain_module, get_coordinates, get_territory_data,
+  get_risk_assessment, get_prevention_measures, generate_technical_report, export_simulation.
+- [ ] F — Explicaciones desde `docs/` · [ ] G — Geoespacial, matriz de riesgo, informes · [ ] H — Interfaces STT/TTS y
   evaluación (voz definitiva al final) · [ ] I — Validación integrada.
 - Sin LLM autorizado: la conversación es por intenciones y preguntas de aclaración, no libre.
 - La otra laptop tiene **16 GB (perfil estándar)**: campañas de hasta 200 experimentos y 10 semillas.

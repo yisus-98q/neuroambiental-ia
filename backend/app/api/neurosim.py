@@ -32,6 +32,16 @@ def config(_: User = Depends(get_current_user)) -> dict:
                            "aviso_viviendas": housing.DISCLAIMER}}
 
 
+@router.get("/asistente/ultimo")
+def asistente_ultimo(user: User = Depends(get_current_user)) -> dict:
+    """Último resultado A/B/C ejecutado por el asistente de voz para ESTE usuario (solo en memoria; el servidor lo olvida al reiniciar)."""
+    from app.modules.neurovoice import territorial_tools
+    r = territorial_tools.last_result(user.id)
+    if r is None:
+        raise HTTPException(404, "El asistente aún no ha ejecutado ninguna simulación en esta sesión del servidor.")
+    return r
+
+
 @router.get("/mundo")
 def mundo(n: int = 128, celda_m: float = 10.0, semilla: int = 7, _: User = Depends(get_current_user)) -> dict:
     prof = hardware.detect_profile().name

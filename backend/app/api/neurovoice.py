@@ -92,12 +92,14 @@ def agent(body: ChatIn, user: User = Depends(get_current_user), db: Session = De
     last = next((m.meta.get("module_key") for m in reversed(past) if m.role == "asistente" and m.meta), None)
     if (not last or body.context_module == "simulator") and body.context_module and registry.get(body.context_module):
         last = body.context_module
-    out = orchestrator.run(db, user, body.message, history=history, last_module=last)
+    context = next((m.meta.get("contexto") for m in reversed(past) if m.role == "asistente" and m.meta and m.meta.get("contexto")), None)
+    out = orchestrator.run(db, user, body.message, history=history, last_module=last, context=context)
     module = next((s.get("modulo") for s in out["pasos"] if s.get("modulo")), None) or last
     db.add(ConversationMessage(conversation_id=conv.id, role="usuario", content=body.message))
     db.add(ConversationMessage(conversation_id=conv.id, role="asistente", content=out["reply"][:4000],
                                meta={"module_key": module, "ejecucion_id": out["ejecucion_id"],
-                                     "herramientas": [s["herramienta"] for s in out["pasos"]]}))
+                                     "herramientas": [s["herramienta"] for s in out["pasos"]],
+                                     "contexto": out.get("contexto") or None}))
     db.commit()
     out["conversation_id"] = conv.id
     return out

@@ -77,6 +77,7 @@ class Tool:
     confirm: bool = False               # True = modifica algo: requiere confirmación
     run: Callable[[Session, User, dict], Result] | None = None
     args: Callable[[str], dict] = field(default=lambda text: {})
+    needs_ctx: bool = False             # True = recibe el contexto de la conversación en args["_ctx"] (y puede modificarlo)
 
 
 def _navegar_args(text: str) -> dict:
@@ -635,3 +636,7 @@ TOOLS.update({t.key: t for t in [
         "crea un dataset con los analisis de imagen", "exporta neurovision para entrenar"],
         min_role="analista", confirm=True, run=_vision_exportar),
 ]})
+
+
+# Herramientas territoriales (NEUROSIM): se registran al final para que existan todas las demás.
+from app.modules.neurovoice import territorial_tools  # noqa: E402,F401

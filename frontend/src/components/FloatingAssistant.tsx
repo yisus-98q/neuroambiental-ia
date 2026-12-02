@@ -166,7 +166,10 @@ export function FloatingAssistant({ route }: { route: string }) {
     else if (r.estado === "FAILED" || r.ok === false) flash("error");
     else if (!r.pendiente) okPendingRef.current = true;     // "completado" se muestra cuando termina de hablar
     setMsgs((m) => [...m, { role: "asistente", content: r.reply, pasos: r.pasos, estado: r.estado }]);
-    if (r.accion?.tipo === "navegar" && r.accion.ruta) window.location.hash = `#${r.accion.ruta}`;
+    if (r.accion?.tipo === "navegar" && r.accion.ruta) {
+      if (r.accion.ruta === "/neurosim") { try { sessionStorage.setItem("neurosim_autoload", "1"); } catch { /* opcional */ } }
+      window.location.hash = `#${r.accion.ruta}`;
+    }
     if (r.pasos?.some((p) => p.herramienta === "modo_investigacion" && p.estado === "COMPLETED")) void loadResearch(true);
     setPending(r.pendiente?.id ?? null);
     if (r.pendiente) { setState("confirmar"); speak(r.reply, "confirmar"); } else speak(r.reply);

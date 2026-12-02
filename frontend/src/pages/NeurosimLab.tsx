@@ -5,7 +5,7 @@ import {
   DAMAGE_COLORS, decodeU16, FS_CLASSES, FS_NONE, fsClass, fluidClasses, type Fluid, lodStride, MATERIAL_COLORS,
   ROUTE_COLORS, SAFE_COLOR, UNKNOWN_COLOR,
 } from "../maps/neurosimPalette";
-import { canWrite, post, session } from "../services/api";
+import { api, canWrite, post, session } from "../services/api";
 import { usePrefs } from "../services/prefs";
 import { useApi } from "../services/useApi";
 
@@ -43,6 +43,7 @@ interface ScenSummary {
 }
 interface ScenResult {
   tipo: string; estado: string; procedencia: string; nota: string; aviso_viviendas: string; fuentes_evacuacion: string;
+  parametros: Record<string, number | string>;
   umbrales_personas: Record<string, number | Record<string, number>>; medidas_c: string;
   tipologias: { key: string; nombre: string; descripcion: string }[];
   zonas_seguras: Record<string, string>;
@@ -99,6 +100,7 @@ export function NeurosimLab() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const raf = useRef(0);
+  const pendingLoad = useRef<ScenResult | null>(null);                // resultado del asistente esperando a que el dominio coincida
   const canRun = canWrite(session.user());
   const scType = String(scP.tipo ?? "aluvion");
   const useRainLimits = mode === "lluvia" || (mode === "escenarios" && scType === "lluvia");
@@ -119,6 +121,27 @@ export function NeurosimLab() {
   }, [cfg.data]);
   useEffect(() => { if (lim && n > lim.n_max) setN(lim.n_max); }, [lim, n]);
   useEffect(() => { setSingle(null); setScen(null); setPlaying(false); setFrame(0); setView("evolucion"); }, [n, seed, mode]);
+  const show = (r: ScenResult) => { setScen(r); setSel("A"); setView("evolucion"); setFrame(0); setPlaying(true); };
+  useEffect(() => {                                                    // tras cambiar dominio/modo, mostrar el resultado pendiente
+    const r = pendingLoad.current;
+    if (r && mode === "escenarios" && n === Number(r.parametros.n) && seed === Number(r.parametros.semilla)) { pendingLoad.current = null; show(r); }
+  }, [n, seed, mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Carga en 3D la última simulación A/B/C que ejecutó el asistente (los mismos números que le explicó). */
+  async function loadFromAssistant() {
+    setError(null);
+    try {
+      const r = await api<ScenResult>("/api/neurosim/asistente/ultimo");
+      const p = r.parametros;
+      setScP((prev) => ({ ...prev, tipo: String(r.tipo), viviendas: Number(p.viviendas), retraso_min: Number(p.retraso_min), alerta_min: Number(p.alerta_min) }));
+      if (mode === "escenarios" && n === Number(p.n) && seed === Number(p.semilla)) show(r);
+      else { pendingLoad.current = r; setMode("escenarios"); setN(Number(p.n)); setSeed(Number(p.semilla)); }
+    } catch (e) { setError((e as Error).message); }
+  }
+  useEffect(() => {                                                    // el asistente nos trajo aquí tras ejecutar una simulación
+    let flag = false;
+    try { flag = sessionStorage.getItem("neurosim_autoload") === "1"; sessionStorage.removeItem("neurosim_autoload"); } catch { /* opcional */ }
+    if (flag) void loadFromAssistant();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {                                     // reloj de la animación (duración base: 10 s)
     if (!playing) return;
@@ -243,6 +266,8 @@ export function NeurosimLab() {
           <div className="field"><label htmlFor="ns-seed">Semilla del terreno</label>
             <input id="ns-seed" type="number" min={0} max={10000} value={seed} onChange={(e) => setSeed(Number(e.target.value))} /></div>
 
+          <button className="btn btn-ghost" onClick={loadFromAssistant}
+            title="Muestra en 3D la última simulación A/B/C que ejecutó el asistente en esta sesión del servidor">Cargar la simulación del asistente</button>
           {mode === "escenarios" && <>
             {sel_(scP, (x) => { setScP(x); setScen(null); }, "tipo", "Evento", [["aluvion", "Aluvión"], ["huayco", "Huayco"], ["lluvia", "Lluvia intensa"]])}
             {num(scP, setScP, "viviendas", "Viviendas del caserío (1–60)")}

@@ -7,6 +7,7 @@ confirmación caduca a los PENDING_TTL_S segundos. El agente nunca se autoriza a
 """
 from __future__ import annotations
 
+import copy
 import re
 import secrets
 import threading
@@ -80,7 +81,7 @@ def _run_tool(db: Session, user: User, step: dict, args: dict) -> None:
 
 
 def _advance(db: Session, user: User, steps: list[dict], start: int,
-             last_module: str | None = None) -> tuple[str, dict | None]:
+             last_module: str | None = None, ctx: dict | None = None) -> tuple[str, dict | None]:
     """Ejecuta pasos desde `start`. Se detiene en el primero que requiere confirmación."""
     from app.modules.neurovoice.service import build_reply
     from app.neurocore.registry import registry
@@ -112,7 +113,8 @@ def _advance(db: Session, user: User, steps: list[dict], start: int,
                     _PENDING.pop(k, None)
                 _PENDING[pid] = {"usuario": user.id, "indice": i, "expira": now + PENDING_TTL_S}
             return "WAITING_CONFIRMATION", {"id": pid, "herramienta": tool.key, "args": args, "paso": s["n"]}
-        _run_tool(db, user, s, args)
+        # El contexto de la conversación solo se entrega a las herramientas que lo piden y NO se guarda en el plan.
+        _run_tool(db, user, s, {**args, "_ctx": ctx if ctx is not None else {}} if tool.needs_ctx else args)
     states = {s["estado"] for s in steps}
     return ("FAILED" if "FAILED" in states and "COMPLETED" not in states else "COMPLETED"), None
 
@@ -136,17 +138,21 @@ def _save(db: Session, ex: AgentExecution, steps: list[dict], state: str, t0: fl
     db.commit()
 
 
-def run(db: Session, user: User, text: str, history: list[dict] | None = None, last_module: str | None = None) -> dict:
+def run(db: Session, user: User, text: str, history: list[dict] | None = None, last_module: str | None = None,
+        context: dict | None = None) -> dict:
     t0 = time.perf_counter()
+    ctx = copy.deepcopy(context) if context else {}      # contexto de la conversación (fenómeno, parámetros, última simulación)
     text, previous = resolve_followup(text, history)
     steps = [_step(i + 1, t, previous) for i, t in enumerate(split_tasks(text))]
     ex = AgentExecution(user_id=user.id, request=text[:2000], provider=active_provider().key, state="PLANNING")
-    state, pending = _advance(db, user, steps, 0, last_module)
+    state, pending = _advance(db, user, steps, 0, last_module, ctx)
     _save(db, ex, steps, state, t0)
     if pending:
         with _LOCK:
             _PENDING[pending["id"]]["ejecucion"] = ex.id
-    return _response(ex, steps, state, pending)
+    out = _response(ex, steps, state, pending)
+    out["contexto"] = ctx
+    return out
 
 
 def confirm(db: Session, user: User, pid: str, accept: bool = True) -> dict:
