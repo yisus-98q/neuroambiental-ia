@@ -1,0 +1,11 @@
+.git
+.env
+backend/.deps
+backend/.venv
+frontend
+data/*.db*
+data/uploads
+data/rocklab
+data/backups
+**/__pycache__
+_tmp_*.py
