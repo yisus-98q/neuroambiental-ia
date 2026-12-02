@@ -24,14 +24,14 @@ Leyenda: ✅ comprobado con evidencia · 🟡 comprobado en parte · ❌ no comp
 
 ## Huecos respecto al texto de la ampliación que la tabla de arriba NO recogía
 
-Detectados al releer el documento contra el prompt (2026-12-02). Resuelto solo el primero.
+Detectados al releer el documento contra el prompt (2026-12-02). Resueltos el primero y el de diseño adaptable.
 
 | Pedido en la ampliación | Estado real |
 |---|---|
 | «La esfera debe aparecer **inicialmente en el centro**» | **Resuelto**: se abre centrada la primera vez que se entra en cada sesión del navegador; si se cierra, no vuelve a abrirse sola al recargar (queda el botón flotante) |
 | TTS con «reproducción progresiva cuando sea posible» | No: se sintetiza la respuesta completa de una vez (el navegador no da streaming) |
 | «Detección de inicio y fin de voz» propia | No: se usa la del reconocedor del navegador |
-| «Diseño adaptable a diferentes resoluciones» | Parcial: el tamaño de la esfera sigue el alto/ancho de la ventana, pero **no se probó en pantallas pequeñas** ni en móvil |
+| «Diseño adaptable a diferentes resoluciones» | **Resuelto y comprobado** con Chrome sin interfaz (Playwright) en 320×568, 360×740, 414×896, 740×360 (horizontal) y 1366×768: la página mide lo mismo que la pantalla y ningún control de la esfera ni del panel se sale. Se corrigió: botones de cabecera que se salían, alturas con `dvh` (barra del navegador móvil), barra superior e indicadores que ensanchaban la página a 423 px, panel casi transparente en modo rendimiento y botón flotante encima de la tarjeta. No se probó en un teléfono físico |
 | Preguntas de justificación (¿por qué se seleccionó esta zona?, ¿por qué se considera vulnerable?) | Parcial: `explicar_vulnerabilidad` y el informe explican con los datos de la simulación; **no existe «selección de zona»** porque el terreno es sintético |
 | Viviendas: representar **cimientos, muros, techos, entorno y drenaje** | No: NEUROSIM tiene 5 tipologías con umbrales de daño, no una representación por elementos constructivos. El material «piedra con barro / ladrillo / madera» se limita a las tipologías existentes |
 | «Simula el efecto del Fenómeno El Niño» | Se representa como lluvia intensa y prolongada, y el asistente lo dice; no hay un modelo del fenómeno |

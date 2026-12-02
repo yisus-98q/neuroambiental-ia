@@ -313,7 +313,7 @@ tbody tr:hover { background: var(--gray-100); }
 .assistant-fab svg { width: 22px; height: 22px; }
 .assistant-fab.listening { animation: ring 1.4s ease-out infinite; }
 .assistant-panel { position: fixed; right: 22px; bottom: 92px; z-index: 40; width: min(420px, calc(100vw - 28px)); max-height: min(640px, calc(100vh - 120px));
-  display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+  display: flex; flex-direction: column; background: var(--surface-solid); border: 1px solid var(--border); border-radius: 16px;
   backdrop-filter: blur(18px) saturate(1.1); -webkit-backdrop-filter: blur(18px) saturate(1.1);
   box-shadow: 0 20px 50px rgba(0,0,0,.32); overflow: hidden; animation: rise .22s var(--ease) both; }
 .assistant-head { padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -349,7 +349,7 @@ pre.report { white-space: pre-wrap; background: var(--surface-2); border: 1px so
 :root[data-perf="on"] { --glass-blur: none; }
 :root[data-perf="on"] .pulse-dot, :root[data-perf="on"] .wave i, :root[data-perf="on"] .voice-wave.live i,
 :root[data-perf="on"] .assistant-fab.listening, :root[data-perf="on"] .kpi-icon { animation: none !important; }
-:root[data-theme="dark"][data-perf="on"] .card, :root[data-theme="dark"][data-perf="on"] .assistant-panel { background: rgba(0,0,0,.46); }
+:root[data-theme="dark"][data-perf="on"] .card { background: rgba(0,0,0,.46); }
 :root:not([data-theme="dark"])[data-perf="on"] .card { background: var(--surface-solid); }
 :root[data-perf="on"] .sidebar { background: rgba(0,0,0,.55); }
 :root[data-perf="on"] .appbar { background: rgba(0,0,0,.62); }
@@ -712,3 +712,24 @@ canvas { border-radius: inherit; }
 .asphere.interactive { cursor: pointer; border-radius: 50%; }
 .asphere.interactive:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 .assistant-head .asphere { margin-right: 10px; }
+
+/* Pantallas pequeñas y móviles: dvh descuenta la barra del navegador; los botones de cabecera bajan de línea en vez de salirse */
+.assistant-head, .stage-top { flex-wrap: wrap; }
+.head-actions { margin-left: auto; justify-content: flex-end; }
+@supports (height: 100dvh) {
+  .stage-card { max-height: calc(100dvh - 28px); }
+  .assistant-panel { max-height: min(640px, calc(100dvh - 120px)); }
+}
+@media (max-width: 520px) {
+  .assistant-fab { right: 14px; bottom: 14px; }
+  .assistant-panel { right: 8px; left: 8px; width: auto; bottom: 76px; max-height: calc(100vh - 90px); }
+  .assistant-stage { padding-bottom: 70px; }   /* deja libre el botón flotante */
+  .stage-card { width: calc(100vw - 16px); padding: 10px 12px 12px; border-radius: 20px; gap: 8px; }
+  .stage-reply { max-height: 7.5em; }
+  .voice-hint { right: 14px; bottom: 76px; max-width: calc(100vw - 28px); }
+  .appbar .brand-text { display: none; }     /* el logo basta; con el texto la barra medía ~420 px y ensanchaba la página */
+  .appbar, .appbar-right { gap: 6px; }
+  .kpi-row { grid-template-columns: 1fr; }
+}
+@supports (height: 100dvh) { @media (max-width: 520px) { .assistant-panel { max-height: calc(100dvh - 90px); } } }
+@media (max-height: 520px) { .stage-reply { max-height: 5.5em; } .assistant-body { min-height: 100px; } }

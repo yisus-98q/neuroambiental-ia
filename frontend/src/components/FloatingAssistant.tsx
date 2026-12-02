@@ -293,7 +293,7 @@ export function FloatingAssistant({ route }: { route: string }) {
           <section className="stage-card" role="dialog" aria-label="Asistente NEUROVOICE IA">
             <div className="stage-top">
               <strong style={{ color: "var(--text-strong)" }}>NEUROVOICE IA</strong>
-              <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+              <div className="row head-actions" style={{ gap: 4 }}>
                 <button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={() => setView("panel")}
                   title="Abre el historial completo de la conversación">Expandir</button>
                 <button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={() => setOpen(false)}
@@ -347,7 +347,7 @@ export function FloatingAssistant({ route }: { route: string }) {
               </div>
               </div>
             </div>
-            <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+            <div className="row head-actions" style={{ gap: 4 }}>
               {busy && <button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={interrupt} title="Detiene la voz, la escucha o la espera">Detener</button>}
               <button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={() => setView("esfera")} title="Vuelve a la esfera central">Esfera</button>
               {msgs.length > 0 && <button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={() => { setMsgs([]); setConvId(null); setPending(null); setError(null); }}
