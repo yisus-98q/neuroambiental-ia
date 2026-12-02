@@ -19,6 +19,8 @@ params = lazy("app.modules.simulator.params")
 terrain = lazy("app.modules.simulator.terrain")
 obstacles = lazy("app.modules.simulator.obstacles")
 remote = lazy("app.modules.environmental.remote")
+fracturing = lazy("app.modules.simulator.fracturing")
+rockfall = lazy("app.modules.simulator.rockfall")
 
 router = APIRouter(prefix="/api/simulator", tags=["NEURO 3D SIMULATOR"])
 
@@ -243,3 +245,38 @@ def report(run_id: str, format: Literal["md", "json"] = "md", user: User = Depen
 @router.get("/compare")
 def compare(a: str, b: str, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     return _handle(lambda: service.compare(db, a, b))
+
+
+class FractureIn(BaseModel):
+    """Ensayo sobre una ladera SINTÉTICA plana (no un territorio real)."""
+    pendiente_deg: float = Field(default=32.0, ge=5, le=60)
+    altura_caida_m: float = Field(default=40.0, ge=0, le=200)
+    masa_kg: float = Field(default=2000.0, ge=10, le=200_000)
+    restitucion_normal: float = Field(default=0.4, ge=0.05, le=0.9)
+    umbral_j_kg: float = Field(default=150.0, gt=0, le=10_000)
+    fragmentos_min: int = Field(default=2, ge=2, le=12)
+    fragmentos_max: int = Field(default=5, ge=2, le=12)
+    perdida_fractura: float = Field(default=0.3, ge=0, lt=1)
+    max_generaciones: int = Field(default=2, ge=0, le=4)
+    semilla: int = Field(default=42, ge=0, le=1_000_000)
+
+
+@router.post("/fracturamiento")
+def fracture_trial(body: FractureIn, _: User = Depends(require_role("analista"))) -> dict:
+    """FRACTURING NEURAL ROCKFALL sobre ladera sintética: trayectorias de cada pieza, fracturas y zona de depósito."""
+    from app.core import jobs
+    surf = terrain.plane_surface(120, 120, 5.0, slope_deg=body.pendiente_deg, z0=1000.0)
+    cfg = rockfall.EngineConfig(mass_kg=body.masa_kg, g=9.81, restitution_n=body.restitucion_normal, mu_impact=0.2,
+                                mu_roll=0.45, dt=0.01, t_max=60.0, v_stop=0.05, v_min_bounce=0.5, sample_dt=0.1)
+    fc = fracturing.FractureConfig(umbral_j_kg=body.umbral_j_kg, fragmentos_min=body.fragmentos_min,
+                                   fragmentos_max=body.fragmentos_max, perdida_fractura=body.perdida_fractura,
+                                   max_generaciones=body.max_generaciones, semilla=body.semilla)
+    try:
+        with jobs.exclusive("FRACTURING NEURAL ROCKFALL (sintético)", estimate_mb=60):
+            out = fracturing.simulate(surf, 300.0, 560.0, cfg, fc, h0=body.altura_caida_m, check_cancel=jobs.check_cancel)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except jobs.Busy as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return out | {"terreno": {"tipo": "ladera sintética plana", "pendiente_deg": body.pendiente_deg,
+                              "celda_m": 5.0, "tamano_m": [600, 600]}, "entrada": body.model_dump()}

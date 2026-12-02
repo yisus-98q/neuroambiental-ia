@@ -20,6 +20,10 @@ DESCRIPTOR = ModuleDescriptor(
             "resolución del DEM, acumulación y exposición geométrica", implemented=True),
         cap("comparacion_escenarios", "Escenarios A–D con parámetros constantes declarados; barreras hipotéticas como "
             "ESCENARIO DE DISEÑO NO VALIDADO", implemented=True),
+        cap("fracturing_neural_rockfall", "FRACTURING NEURAL ROCKFALL: fracturamiento representativo sobre el motor "
+            "(umbral de energía específica de impacto, reparto de masa en ley de potencia, masa conservada, energía "
+            "disipada, generaciones y zona de depósito). SYNTHETIC / EXPERIMENTAL / NOT FIELD VALIDATED", implemented=True),
+        cap("fracturing_red_sustituta", "Red neuronal sustituta entrenada con simulaciones de fracturamiento (pendiente)"),
         cap("informes", "Informe Markdown/JSON por simulación con datos, parámetros, supuestos, resultados, "
             "incertidumbre y estado científico", implemented=True),
     ],
@@ -35,7 +39,8 @@ DESCRIPTOR = ModuleDescriptor(
         "usan DEM de 1–5 m.",
         "No hay datos locales de calibración (coeficientes de restitución y fricción) ni trayectorias observadas.",
         "El motor no predice cuándo ni si se desprenderá una roca: calcula consecuencias de un desprendimiento supuesto.",
-        "Masa concentrada: sin rotación, forma en el contacto ni fragmentación; los obstáculos no intervienen en la física.",
+        "Masa concentrada: sin rotación ni forma en el contacto; los obstáculos no intervienen en la física.",
+        "El fracturamiento es representativo (umbral y tamaños son parámetros de escenario), no una predicción física validada.",
     ],
     keywords=["simulador", "rockfall", "caida", "rocas", "roca", "voxel", "trayectoria", "bloque", "bloques",
               "desprendimiento"],
