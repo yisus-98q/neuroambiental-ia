@@ -74,6 +74,7 @@ export function FloatingAssistant({ route }: { route: string }) {
   const [stageSize, setStageSize] = useState(() => Math.round(Math.min(250, window.innerWidth * 0.6, window.innerHeight * 0.36)));
   const outcomeTimer = useRef<number | undefined>(undefined);
   const okPendingRef = useRef(false);
+  const speechRef = useRef(0);                                        // anula el "fin" de una voz que ya fue reemplazada o cortada
   const reqRef = useRef(0);                                           // la respuesta de una solicitud interrumpida se descarta
   const levelRef = useRef(0);                                         // nivel de sonido real (0-1) para la esfera
   const contRef = useRef<Rec | null>(null);
@@ -137,15 +138,23 @@ export function FloatingAssistant({ route }: { route: string }) {
   }, []);
   useEffect(() => { bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight }); }, [msgs, state]);
 
+  /** Corta la voz en curso sin que su callback de fin pise el estado actual. */
+  function silence() {
+    speechRef.current++;
+    if (tts) window.speechSynthesis.cancel();
+    speakingRef.current = false;
+  }
+
   function speak(content: string, after: State = "inactivo") {
     if (!tts || !voiceOn || !langOk) { setState(after); finishOk(); return; }
+    const sid = ++speechRef.current;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(content);
     u.lang = lang; u.volume = volume;
     u.onboundary = () => { levelRef.current = 1; };
     speakingRef.current = true;
     contRef.current?.abort();                     // no escucharse a sí mismo
-    const done = () => { speakingRef.current = false; setState(after); finishOk(); startRef.current?.(); };
+    const done = () => { if (sid !== speechRef.current) return; speakingRef.current = false; setState(after); finishOk(); startRef.current?.(); };
     u.onend = done; u.onerror = done;
     setState("respondiendo");
     window.speechSynthesis.speak(u);
@@ -166,6 +175,7 @@ export function FloatingAssistant({ route }: { route: string }) {
   async function decide(accept: boolean) {
     if (!pending) return;
     const id = pending, req = ++reqRef.current;
+    silence(); startRef.current?.();
     setPending(null); setState("procesando"); setWaitingSince(Date.now()); setExecuting(accept); setError(null);
     setMsgs((m) => [...m, { role: "usuario", content: accept ? "Confirmo" : "Cancelar" }]);
     try {
@@ -180,8 +190,7 @@ export function FloatingAssistant({ route }: { route: string }) {
   function interrupt() {
     reqRef.current++;
     okPendingRef.current = false;
-    if (tts) window.speechSynthesis.cancel();
-    speakingRef.current = false; recRef.current?.abort();
+    silence(); recRef.current?.abort();
     setExecuting(false); setState("inactivo"); flash("interrumpido");
     startRef.current?.();
   }
@@ -191,6 +200,7 @@ export function FloatingAssistant({ route }: { route: string }) {
     if (pending && YES.test(message.trim())) { setText(""); return decide(true); }
     if (pending && NO.test(message.trim())) { setText(""); return decide(false); }
     const req = ++reqRef.current;
+    silence(); startRef.current?.();
     setError(null); setMsgs((m) => [...m, { role: "usuario", content: message }]); setText(""); setState("procesando");
     setWaitingSince(Date.now()); setExecuting(false); setPending(null);
     try {

@@ -123,7 +123,18 @@ Plan completo (fases B–I, 14 herramientas, riesgos y pruebas) en la nota de Ob
   `neurotraining/deepnet.py` con PyTorch opcional; asistente con conversación persistente de 20 mensajes, «repite»,
   memoria de 30 notas; esfera CSS `VoiceSphere`) con NEUROSIM. Fusión sin conflictos. Suite: **331 pruebas OK, 1 omitida**.
   `npm run build` sin errores.
-- [ ] Fase B — Esfera 3D (Three.js, 9 estados reales; la esfera CSS queda de respaldo) · [ ] C — Chat y contexto de
+- [x] Fase B — Esfera 3D: `frontend/src/components/assistant/{sphereStates.ts, Sphere3D.tsx, AssistantSphere.tsx}`.
+  10 estados (los 9 pedidos + CONFIRMING) derivados de señales reales: fase del ciclo, acción autorizada en curso,
+  espera al servidor (≥1,5 s = THINKING) y último resultado; nivel de sonido real (micrófono al escuchar, pulsos de
+  palabra al hablar). Vista central translúcida (minimizar, expandir al historial, cerrar, detener; clic/Enter/Esc).
+  Respaldo con la esfera CSS si no hay WebGL, en **modo rendimiento** (se activa solo con ≤4 núcleos y ≤4 GB: la
+  laptop de 4 GB ve la esfera CSS) o con «reducir movimiento» (estados por anillo/brillo estáticos).
+  Verificado en Chrome con un usuario y BD de prueba (`NEURO_DATABASE_URL`, no la real): WebGL real, secuencia
+  Listo→Interpretando→Consultando modelos→Respondiendo→Listo: se completó, interrupción, error de red, confirmación
+  (Ejecutando acción autorizada…), historial, contexto al cambiar de pantalla. Corregida una carrera: la voz vieja
+  pisaba el estado tras confirmar. **No verificado**: LISTENING con micrófono real (requiere hablar) y el rendimiento
+  (fps) del 3D en la laptop de 16 GB. Pruebas: `frontend/tests/sphereStates.test.ts` (5) + typecheck + build.
+- [ ] C — Chat y contexto de
   simulación/territorio · [ ] D — 14 herramientas reales + slot-filling · [ ] E — Simulaciones por conversación ·
   [ ] F — Explicaciones desde `docs/` · [ ] G — Geoespacial, matriz de riesgo, informes · [ ] H — Interfaces STT/TTS y
   evaluación (voz definitiva al final) · [ ] I — Validación integrada.

@@ -28,6 +28,14 @@ void main() {
   gl_FragColor = vec4(col, alpha);
 }`;
 
+const CORE_FRAG = `
+uniform vec3 uColor; uniform float uOpacity;
+varying vec3 vN; varying vec3 vV; varying vec3 vP;
+void main() {
+  float d = pow(max(dot(normalize(vN), normalize(vV)), 0.0), 1.6);
+  gl_FragColor = vec4(uColor * (0.55 + 0.9 * d), d * 0.8 * uOpacity);
+}`;
+
 export interface Sphere3DProps { state: SphereState; size: number; levelRef?: MutableRefObject<number>; reduced: boolean }
 
 export default function Sphere3D({ state, size, levelRef, reduced }: Sphere3DProps) {
@@ -62,7 +70,10 @@ export default function Sphere3D({ state, size, levelRef, reduced }: Sphere3DPro
     const shellGeo = new THREE.SphereGeometry(1, 48, 36);
     group.add(new THREE.Mesh(shellGeo, shellMat));
 
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 });
+    const coreMat = new THREE.ShaderMaterial({
+      vertexShader: VERT, fragmentShader: CORE_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uColor: { value: new THREE.Color() }, uOpacity: { value: 0.8 } },
+    });
     const coreGeo = new THREE.SphereGeometry(0.38, 24, 18);
     const core = new THREE.Mesh(coreGeo, coreMat);
     group.add(core);
@@ -92,7 +103,7 @@ export default function Sphere3D({ state, size, levelRef, reduced }: Sphere3DPro
       col.setRGB(cur.color[0], cur.color[1], cur.color[2]);
       shellMat.uniforms.uColor.value.copy(col); shellMat.uniforms.uGlow.value = cur.glow; shellMat.uniforms.uTime.value = t;
       shellMat.uniforms.uLight.value.set(Math.cos(t * 0.6) * 0.9, 0.7, Math.sin(t * 0.6) * 0.9 + 0.9);
-      coreMat.color.copy(col); coreMat.opacity = 0.55 + 0.35 * cur.glow;
+      coreMat.uniforms.uColor.value.copy(col); coreMat.uniforms.uOpacity.value = 0.55 + 0.45 * cur.glow;
       partMat.color.copy(col); partGeo.setDrawRange(0, Math.max(1, Math.round(N_PARTICLES * cur.particles)));
       const lvl = Math.min(1, Math.max(0, levelRef?.current ?? 0));
       const s = 1 + cur.pulse * (0.05 * Math.sin(t * 4.2) + 0.12 * lvl);
