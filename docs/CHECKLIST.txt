@@ -120,7 +120,7 @@ NEUROAMBIENTAL IA 2.0 (25 nov. 2026) - detalle en docs/INFORME_GENERAL_NEUROAMBI
 ======================================================================
 C. PENDIENTE
 ======================================================================
-[ ] Formato decimal con coma en las conclusiones de NEURODISASTER
+[x] Formato decimal con coma en las conclusiones de NEURODISASTER
 [ ] Añadir NDVI (Sentinel-2) como tercera variable del modelo de susceptibilidad
 [x] Litología y geomorfología (capas INGEMMET; uso interno, sin licencia abierta)
 [ ] Confirmar con INGEMMET el significado de los subcódigos (1100, 1300, 1500...)

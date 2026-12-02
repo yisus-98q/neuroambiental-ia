@@ -32,6 +32,9 @@ def test_decision_rules_follow_the_preregistered_protocol():
     # Litología: si sin «Sedimento» no se sostiene, se marca posible circularidad.
     r = external.decide(g(0.76, [0.66, 0.84], m3s=0.62), "M3-topo+litologia", 40)
     assert r["estado"] == "EXPERIMENTAL" and "circularidad" in r["motivo"]
+    # Texto para personas: coma decimal, nunca punto.
+    m = external.decide(g(0.76, [0.66, 0.84]), "X", 40)["motivo"]
+    assert "0,76" in m and "0,66–0,84" in m and "." not in m
     # Nunca «validado» desde aquí: requiere segunda zona y aprobaciones humanas.
     assert all(external.decide(g(0.95, [0.9, 0.97]), "X", 200)["estado"] != "VALIDADO BAJO ALCANCE DEFINIDO"
                for _ in range(1))
