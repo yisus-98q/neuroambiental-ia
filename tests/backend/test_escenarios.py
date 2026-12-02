@@ -50,3 +50,16 @@ def test_wall_never_adds_energy_to_rocks():
 def test_unknown_measures_are_ignored_and_reported():
     r = hz.simulate("inundacion", {"altura_m": 2}, ["muro", "magia"])
     assert r["medidas"] == ["muro"] and r["parametros"]["altura_m"] == 2.0
+
+
+def test_dust_cloud_moves_downwind_and_is_labelled():
+    def centroid_x(direction):
+        r = hz.simulate("polvo", {"direccion_deg": direction, "viento_m_s": 5.0}, [], 7)
+        last = r["fotogramas"][-1]
+        assert last and r["tipo"] == "flujo" and "SYNTHETIC / EXPERIMENTAL / NOT FIELD VALIDATED" in r["estado"]
+        w = sum(v for _, _, v in last)
+        return sum(x * v for _, x, v in last) / w
+    first = hz.simulate("polvo", {"direccion_deg": 90.0}, [], 7)["fotogramas"][0]
+    x0 = sum(x for _, x, _ in first) / len(first)
+    assert centroid_x(90.0) > x0 + 3          # viento hacia el este: la nube avanza al este
+    assert centroid_x(270.0) < x0 - 3         # viento hacia el oeste: al oeste

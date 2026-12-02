@@ -19,7 +19,7 @@ export interface Layers { arboles: boolean; casas: boolean; fenomeno: boolean; p
 
 const H = 0.1;   // metros -> unidades de escena en vertical (1 celda = 1 unidad = 10 m)
 const EXPO: Record<string, number> = { alta: 0xf28b82, intermedia: 0xe9c46a, baja: 0x8fe0b0 };
-const FLOW_COLOR: Record<string, number> = { huayco: 0x7a5a3a, inundacion: 0x4aa3a8, deslizamiento: 0x8b6b4a };
+const FLOW_COLOR: Record<string, number> = { polvo: 0xcdb98f, huayco: 0x7a5a3a, inundacion: 0x4aa3a8, deslizamiento: 0x8b6b4a };
 
 function key(a: number[]) { return `${a[0]},${a[1]}`; }
 
@@ -161,12 +161,13 @@ export default function ScenarioScene3D({ city, sim, frame, layers, playing, per
       if (sim.tipo === "flujo" && sim.fotogramas?.length) {
         const fr = sim.fotogramas[Math.min(sim.fotogramas.length - 1, Math.floor(frame * (sim.fotogramas.length - 1)))];
         (S.flow.material as THREE.MeshLambertMaterial).color.setHex(FLOW_COLOR[sim.fenomeno] ?? 0x7a5a3a);
-        (S.flow.material as THREE.MeshLambertMaterial).opacity = sim.fenomeno === "inundacion" ? 0.7 : 0.92;
+        (S.flow.material as THREE.MeshLambertMaterial).opacity = sim.fenomeno === "inundacion" ? 0.7 : sim.fenomeno === "polvo" ? 0.35 : 0.92;
+        const dust = sim.fenomeno === "polvo";   // nube flotante: concentración relativa 0–1
         let k = 0;
         for (const [i, j, d] of fr) {
           const base = S.top[i * n + j];
-          const hh = Math.max(0.08, Math.min(d, 8) * H * 1.5);
-          m.compose(p.set(j + 0.5, base + hh / 2, i + 0.5), q, s.set(1, hh, 1));
+          const hh = dust ? 0.4 + d * 2.5 : Math.max(0.08, Math.min(d, 8) * H * 1.5);
+          m.compose(p.set(j + 0.5, base + (dust ? 1.5 : 0) + hh / 2, i + 0.5), q, s.set(1, hh, 1));
           S.flow.setMatrixAt(k++, m);
         }
         S.flow.count = k;

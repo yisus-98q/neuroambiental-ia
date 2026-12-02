@@ -19,8 +19,8 @@ N = 64              # celdas por lado
 CELL_M = 10.0       # metros por celda (sintético)
 G = 9.81
 FRAMES = 40
-STATUS = "ESCENARIO ILUSTRATIVO · NO CALIBRADO"
-PHENOMENA = ("rockfall", "huayco", "inundacion", "deslizamiento")
+STATUS = "SYNTHETIC / EXPERIMENTAL / NOT FIELD VALIDATED · ESCENARIO ILUSTRATIVO · NO CALIBRADO"
+PHENOMENA = ("rockfall", "huayco", "inundacion", "deslizamiento", "polvo")
 MEASURES = ("muro", "reforestacion", "reubicacion", "monitoreo")
 
 DEFAULTS = {
@@ -28,6 +28,7 @@ DEFAULTS = {
     "huayco": {"volumen_m3": 120000.0, "umbral_m": 0.15, "deposito": 0.06, "resistencia_arboles": 0.2},
     "inundacion": {"altura_m": 4.0},
     "deslizamiento": {"angulo_alcance": 0.45, "volumen_m3": 80000.0},
+    "polvo": {"viento_m_s": 4.0, "direccion_deg": 90.0, "difusion_m2_s": 25.0, "emision": 1.0},
 }
 MUR0_ALTURA_M = 3.0          # muro hipotético
 MUR0_CAPACIDAD_KJ = 500.0    # energía que el muro hipotético absorbe por bloque (parámetro declarado)
@@ -282,8 +283,45 @@ def _landslide(c: City, p: dict, measures: list[str], rng) -> dict:
                       "Sin mecánica de suelos ni factor de seguridad."}
 
 
+def _dust_cloud(c: City, p: dict, measures: list[str], rng) -> dict:
+    """Nube de polvo: advección por un viento uniforme + difusión (esquema explícito estable) desde la zona de
+    deslizamiento. Concentración RELATIVA (0–1): sirve para ver hacia dónde va la nube, no para exposición respiratoria."""
+    emission = p["emision"] * (0.7 if "reforestacion" in measures else 1.0)   # efecto paramétrico declarado
+    a = math.radians(p["direccion_deg"])
+    ux, uy = p["viento_m_s"] * math.sin(a), p["viento_m_s"] * math.cos(a)   # 0° = hacia el norte (filas +), 90° = este
+    k = p["difusion_m2_s"]
+    dt = 0.2 * min(CELL_M / max(abs(ux), abs(uy), 1e-6), CELL_M ** 2 / max(4 * k, 1e-6))   # estabilidad (CFL y difusión)
+    src = np.array(c.slide_source)
+    conc, peak, frames = np.zeros((N, N)), np.zeros((N, N)), []
+    steps = 6
+    for _ in range(FRAMES):
+        for _ in range(steps):
+            conc[src[:, 0], src[:, 1]] += emission * dt * 0.05
+            gx = np.zeros_like(conc); gy = np.zeros_like(conc)
+            # contra corriente (upwind) según el signo del viento
+            gx[:, 1:-1] = (conc[:, 1:-1] - conc[:, :-2]) / CELL_M if ux >= 0 else (conc[:, 2:] - conc[:, 1:-1]) / CELL_M
+            gy[1:-1, :] = (conc[1:-1, :] - conc[:-2, :]) / CELL_M if uy >= 0 else (conc[2:, :] - conc[1:-1, :]) / CELL_M
+            lap = np.zeros_like(conc)
+            lap[1:-1, 1:-1] = (conc[2:, 1:-1] + conc[:-2, 1:-1] + conc[1:-1, 2:] + conc[1:-1, :-2] - 4 * conc[1:-1, 1:-1]) / CELL_M ** 2
+            conc = np.clip(conc - dt * (ux * gx + uy * gy) + dt * k * lap, 0, None)
+            conc[[0, -1], :] = 0; conc[:, [0, -1]] = 0          # la nube sale del recorte por los bordes
+        peak = np.maximum(peak, conc)
+        top = conc.max()
+        if top > 0:
+            ys, xs = np.nonzero(conc > 0.05 * top)
+            order = np.argsort(-conc[ys, xs])[:600]
+            frames.append([[int(ys[i]), int(xs[i]), round(float(conc[ys[i], xs[i]] / top), 3)] for i in order])
+        else:
+            frames.append([])
+    rel = peak / peak.max() if peak.max() > 0 else peak
+    return {"tipo": "flujo", "fotogramas": frames, "intensidad": rel,
+            "modelo": "Advección-difusión 2D de una concentración relativa con viento uniforme declarado; sin "
+                      "topografía, estabilidad atmosférica ni tamaño de partícula. Solo ilustrativo."}
+
+
 def _exposure(c: City, phen: str, inten: np.ndarray, houses: list[dict]) -> list[dict]:
-    thr = {"rockfall": (100.0, 10.0), "huayco": (1.0, 0.3), "inundacion": (1.0, 0.3), "deslizamiento": (2.0, 0.5)}[phen]
+    thr = {"rockfall": (100.0, 10.0), "huayco": (1.0, 0.3), "inundacion": (1.0, 0.3), "deslizamiento": (2.0, 0.5),
+           "polvo": (0.3, 0.1)}[phen]
     out = []
     for hs in houses:
         y, x = hs["i"], hs["j"]
@@ -297,6 +335,8 @@ def _exposure(c: City, phen: str, inten: np.ndarray, houses: list[dict]) -> list
 def _dust(sim: dict, phen: str) -> list[list]:
     if phen == "rockfall":
         return [[p[-1][0], p[-1][1], min(1.0, p[-1][3] / 500)] for p in sim["trayectorias"] if len(p) > 1]
+    if phen == "polvo" and sim["fotogramas"]:
+        return [[y, x, v] for y, x, v in sim["fotogramas"][-1][:200]]
     if phen == "deslizamiento" and sim["fotogramas"]:
         return [[y, x, 0.6] for y, x, _ in sim["fotogramas"][-1][:80]]
     return []
@@ -312,7 +352,8 @@ def simulate(phen: str, params: dict | None = None, measures: list[str] | None =
     p["bloques"] = min(int(p.get("bloques", 0)), 80) if phen == "rockfall" else p.get("bloques")
     c = build_city(seed)
     rng = np.random.default_rng(seed + 101)
-    sim = {"rockfall": _rockfall, "huayco": _flow, "inundacion": _flood, "deslizamiento": _landslide}[phen](c, p, measures, rng)
+    sim = {"rockfall": _rockfall, "huayco": _flow, "inundacion": _flood, "deslizamiento": _landslide,
+           "polvo": _dust_cloud}[phen](c, p, measures, rng)
     houses = [h for h in c.houses]
     excluded = []
     if "reubicacion" in measures:       # cambio de uso del suelo: se retiran las casas expuestas en el escenario base

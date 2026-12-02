@@ -14,12 +14,13 @@ interface Sim extends SimData {
 }
 interface Cmp { escenarios: Record<string, { medidas: string[]; resumen: Record<string, number>; reubicadas: number }>; nota: string }
 
-const PHEN_LABEL: Record<string, string> = { rockfall: "Caída de rocas", huayco: "Huayco / aluvión", inundacion: "Inundación", deslizamiento: "Deslizamiento" };
+const PHEN_LABEL: Record<string, string> = { rockfall: "Caída de rocas", huayco: "Huayco / aluvión", inundacion: "Inundación", deslizamiento: "Deslizamiento", polvo: "Nube de polvo" };
 const MEAS_LABEL: Record<string, string> = { muro: "Muro de protección (hipotético)", reforestacion: "Reforestación de ladera",
   reubicacion: "Reubicación de viviendas expuestas", monitoreo: "Monitoreo y alerta" };
 const PARAM_LABEL: Record<string, string> = { bloques: "Bloques", masa_t: "Masa (t)", friccion: "Fricción μ", resistencia_arboles: "Resistencia árboles",
   volumen_m3: "Volumen (m³)", umbral_m: "Umbral de movilidad (m)", deposito: "Tasa de depósito", altura_m: "Subida del río (m)",
-  angulo_alcance: "Ángulo de alcance H/L" };
+  angulo_alcance: "Ángulo de alcance H/L", viento_m_s: "Viento (m/s)", direccion_deg: "Dirección del viento (°, 90 = este)",
+  difusion_m2_s: "Difusión (m²/s)", emision: "Emisión relativa" };
 
 /** NEURO 3D LAB · escenarios: ciudad sintética de bloques con fenómenos animados y comparador de medidas. */
 export function EscenariosLab() {
