@@ -31,7 +31,9 @@ def test_eight_specialized_modules_plus_core_systems(client):
             # Fortalecimiento científico
             "validation",
             # Misión 2.2
-            "simulator"} == keys
+            "simulator",
+            # Integración territorial (dic. 2026): motor de simulación por capas
+            "neurosim"} == keys
 
 
 def test_new_modules_are_contracts_only():

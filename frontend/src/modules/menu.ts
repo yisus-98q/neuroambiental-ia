@@ -10,7 +10,7 @@ export const TOP_SECTIONS: { label: string; path: string; icon: string; match: s
   { label: "Análisis", path: "/modulo/neuroprediction", icon: "activity",
     match: ["/modulo/neuroprediction", "/modulo/disasters", "/modulo/environmental", "/modulo/terrain", "/modulo/neurogeo"] },
   { label: "Laboratorio", path: "/lab", icon: "flask",
-    match: ["/lab", "/neurotraining", "/modulo/validation", "/modulo/neuro3d", "/simulador", "/escenarios", "/neurocore"] },
+    match: ["/lab", "/neurotraining", "/modulo/validation", "/modulo/neuro3d", "/simulador", "/escenarios", "/neurosim", "/neurocore"] },
   { label: "Informes", path: "/informes", icon: "report", match: ["/informes"] },
   { label: "Configuración", path: "/configuracion", icon: "settings", match: ["/configuracion"] },
 ];
@@ -33,6 +33,7 @@ export const MENU_GROUPS: MenuGroup[] = [
     { path: "/modulo/validation", icon: "check", label: "Validación científica", moduleKey: "validation" },
     { path: "/modulo/neuroprediction", icon: "chart", label: "NEURO PREDICTION", moduleKey: "neuroprediction" },
     { path: "/modulo/neuro3d", icon: "cube", label: "NEURO 3D LAB", moduleKey: "neuro3d" },
+    { path: "/neurosim", icon: "terrain", label: "Mundo territorial", moduleKey: "neurosim" },
     { path: "/neurocore", icon: "core", label: "NEUROCORE IA" },
   ] },
   { title: "Módulos especializados", research: true, items: [
