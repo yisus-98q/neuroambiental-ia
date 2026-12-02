@@ -1,0 +1,136 @@
+# HANDOFF — NEUROAMBIENTAL IA
+
+Última actualización: 2026-12-01 · Rama: `feature/simulacion-territorial` (local, sin publicar) · Base: master 781341e
+
+## Objetivo actual
+Evolucionar el proyecto hacia un sistema integrado de inteligencia territorial predictiva: IA (con validación
+espacial) → simulación ambiental física en un mundo de bloques 3D → escenarios de prevención (A/B/C), incluidas
+viviendas tradicionales peruanas y El Niño. Sin reemplazar lo que ya funciona.
+
+## Arquitectura
+Ver `docs/architecture/README.md` (diagrama) y `docs/simulation-3d/README.md` (motor `neurosim`).
+
+## Módulos terminados (existentes antes de esta integración)
+- Simulador de caída de rocas con física sobre DEM real (`modules/simulator`).
+- Escenarios sintéticos 64×64 y renderizado vóxel (`modules/neuro3d`, `maps/*Scene3D.tsx`).
+- NEURODATA, entrenamiento por dominio, Experiment Manager, validación espacial con INGEMMET (`modules/disasters`).
+
+## Módulos pendientes (plan aprobado)
+- [x] Fase 1 — Auditoría · [x] Fase 2 — Diseño · [x] Fase 3 — Documentación (este commit)
+- [x] Fase 4 — Núcleo `neurosim` (backend): terreno por capas y sectores + agua somera + lluvia
+- [x] Fase 4b — Visor 3D de bloques `#/neurosim` (compila; **falta la revisión visual en el navegador**)
+- [x] Fase 5 — Aguas someras completas, aluvión, huayco (talud infinito + Voellmy), erosión/depósito; UI con 3 modos
+- [x] Fase 6 — Viviendas (daño potencial ilustrativo), evacuación (niños/adultos), escenarios A/B/C; UI
+- [ ] Fase 7 — Conexión IA ↔ simulación
+- [ ] Fase 8 — Validación (física, visual, rendimiento)
+- [ ] Fase 9 — Push (requiere autorización) · [ ] Fase 10 — Informe
+
+## Decisiones técnicas
+- Se mantiene Three.js (no Babylon). Física en el backend (NumPy vectorizado); el frontend solo representa.
+- Mundo 2,5D por capas dibujado como bloques; sectores de 32×32; dominio 128²/256²/512² según perfil.
+- Agua: local-inercial (Bates 2010 / de Almeida 2012) para lluvia; aguas someras completas (`swe.py`) para
+  frentes rápidos. Detritos: Voellmy. Deslizamiento: talud infinito.
+- `modules/simulator` no se modifica (adaptador). `landlab` solo en pruebas. numba solo si se mide la necesidad.
+- Estética de bloques con paleta propia (sin recursos de Minecraft).
+- `AGENTS.md` es el documento canónico; `CLAUDE.md` lo importa.
+
+- Fase 4: `/api/neurosim/lluvia` exige rol **analista** (trabajo pesado, como las ejecuciones del simulador);
+  `/config` y `/mundo` son de lectura. Usa `core.jobs.exclusive` (un trabajo a la vez + control de memoria).
+- Límites por perfil (lado del dominio / minutos simulados / fotogramas): ligero 128/120/30,
+  estándar 256/360/40, potente 512/720/60.
+
+## Archivos modificados
+Fase 3 (docs): `AGENTS.md`, `CLAUDE.md`, `.claude/rules/*.md`, `docs/{architecture,simulation-3d,
+environmental-models,github-integration,claude}/`.
+Fase 4 (código):
+- Nuevos: `backend/app/modules/neurosim/{__init__,materials,world,hydro,engine,descriptor}.py`,
+  `backend/app/api/neurosim.py`, `tests/backend/test_neurosim.py`.
+- Modificados (mínimo): `main.py` (incluye el router), `neurocore/registry.py` (registra NEUROSIM al final),
+  `tests/backend/test_modules.py` (17 → 18 módulos), `tests/backend/test_core.py` (añade la clave `neurosim`).
+
+## Pruebas realizadas
+- Suite completa del backend: **295 pruebas, todas pasan** (≈3 min en esta laptop).
+- `test_neurosim.py` (8 pruebas): lago en reposo (caudal espurio < 1e-12), balance de masa con lluvia,
+  infiltración y contorno cerrado/abierto (error relativo ≈1e-15), Ritter, infiltración por material,
+  mundo reproducible por semilla, el agua se concentra en el cauce, API (etiquetas, 403 lector, 422 límites).
+- **Hallazgo honesto (Ritter)**: el perfil tiene error L1 ≈ 12 %, pero el frente avanza ~1/3 de lo analítico
+  (106 m frente a 313 m a 50 s). Es la limitación conocida de la aproximación local-inercial (sin advección):
+  válida para escorrentía/inundación gradual, NO para huaycos ni aluviones. Documentado en
+  `engine.LIMITATIONS` y en la prueba. La fase 5 necesita un solucionador completo (p. ej. volúmenes finitos HLL).
+- Rendimiento medido en esta laptop (lluvia 40 mm/h, 120 min simulados, 20 fotogramas):
+  64² ≈ 1,5 s (respuesta 244 kB) · 128² ≈ 9 s (965 kB) · 256² ≈ 57 s (3,8 MB). Mundo: 52 / 209 / 847 kB.
+- Fase 4b — dos fallos físicos hallados al medir y corregidos (con prueba de regresión cada uno):
+  1. Velocidades absurdas (hasta 1 796 m/s): se dividía q por la h que quedaba en una celda que se vaciaba.
+     Ahora u = q / h_f en las caras (la profundidad de la ecuación de cantidad de movimiento); máximos de
+     2–3 m/s en el cauce (7,8 m/s en 256², cuenca de 2,5 km). El balance de masa nunca estuvo afectado.
+  2. Pozas artificiales de ~5 m en el cauce por el ruido del terreno: el lecho del río ahora desciende siempre
+     hacia el sur (≥ 0,5 %). h máx. en 64²: 5,27 m → 0,27 m.
+
+## Fase 4b (frontend)
+- Nuevos: `frontend/src/pages/NeurosimLab.tsx` (ruta `#/neurosim`, menú Laboratorio → «Mundo territorial»),
+  `frontend/src/maps/NeurosimScene3D.tsx` (cargado con `lazy`, 3,5 kB), `frontend/src/maps/neurosimPalette.ts`.
+- Modificados (añadir, sin quitar): `App.tsx` (ruta), `modules/menu.ts` (entrada y coincidencia de sección).
+- Una InstancedMesh por sector y material + una para el agua; bloques de 2×2 si n > 256 o en modo rendimiento
+  con n ≥ 128; render bajo demanda; `dispose()` al desmontar.
+- Siempre visibles: estado «PROTOTIPO · ESCENARIO ILUSTRATIVO · NO CALIBRADO», procedencia y origen sintético.
+- El espesor del agua se puede exagerar ×1/5/10/20 **solo en la vista** (se indica en la leyenda); la
+  interpolación entre fotogramas es solo visual; las tablas muestran los valores calculados en el servidor.
+- `npm run build` sin errores. No verificado en el navegador: requiere iniciar sesión (contraseña del admin).
+
+## Fase 5 (backend + frontend)
+- Nuevos: `neurosim/swe.py` (aguas someras completas), `stability.py` (talud infinito), `events.py` (aluvión,
+  huayco), `sediment.py` (erosión/depósito); `tests/backend/test_neurosim_eventos.py` (14 pruebas).
+- Modificados: `materials.py` (c', φ', γ por material con fuente), `api/neurosim.py` (`POST /api/neurosim/evento`,
+  rol analista), `descriptor.py` (v0.2.0, capacidades implementadas), `NeurosimLab.tsx` (pestañas Lluvia /
+  Aluvión / Huayco, vista de factor de seguridad), `NeurosimScene3D.tsx` (relieve con cicatriz/erosión, colores de
+  detritos, capa FS), `neurosimPalette.ts`, `docs/environmental-models/README.md` (fichas → IMPLEMENTADO).
+- Esquema: volúmenes finitos de 1.er orden, HLL, reconstrucción hidrostática de Chen y Noelle (2017) con término
+  fuente centrado; fricción semi-implícita Manning / Voellmy; Coulomb detiene el material (y anula los flujos
+  numéricos entre celdas detenidas).
+- **Tres problemas numéricos hallados y resueltos (medidos, con prueba cada uno):**
+  1. Audusse (2004) en laderas empinadas: una masa con pendiente 0,4 > μ = 0,2 se detenía → Chen y Noelle.
+  2. Chen y Noelle con Δz por celda > h: aplicaba la MITAD de la fuerza motriz (régimen uniforme: Voellmy 4,9
+     frente a 10 m/s exactos). Corrección continua del término fuente cuando el vecino tiene superficie libre más
+     alta y agua; el lago en reposo (también con islas) sigue exacto. Ahora: error 1–2 %.
+  3. La difusión de HLL «derramaba» depósitos en reposo: se anulan los flujos entre celdas detenidas por Coulomb.
+- Validación: Ritter L1 0,8 %, frente al 81 % de la distancia analítica (1.er orden; el local-inercial: 34 %);
+  lago en reposo exacto (1e-15); simetría radial 1e-16; FS de arena seca = tan φ/tan β exacto; masa de agua y
+  de sedimento conservadas a ~1e-15; agua quieta no erosiona; la roca no se erosiona.
+- Rendimiento (64², perfil estándar): aluvión 200 000 m³, 15 min → 10–13 s; huayco → 3–5 s; erosión → ~9 s.
+  Límites de eventos (lado/minutos/fotogramas): ligero 64/20/20, estándar 128/30/30, potente 256/60/40.
+- Suite del backend: **309 pruebas, todas pasan**. `npm run build` sin errores. Sin revisión visual todavía.
+- NEUROCORE: las nuevas palabras clave no desplazan a los módulos existentes («riesgo de huayco» → disasters).
+
+## Fase 6 (backend + frontend)
+- Nuevos: `neurosim/housing.py` (5 tipologías: adobe, tapial, quincha, piedra con barro, albañilería confinada;
+  caserío sintético; 4 niveles de daño potencial ILUSTRATIVO), `evacuation.py` (umbrales Cox et al. 2010 niños/
+  adultos, Tobler, zonas seguras, Dijkstra en el tiempo), `scenarios.py` (A sin medidas / B alerta / C alerta +
+  medidas físicas), `tests/backend/test_neurosim_escenarios.py` (8 pruebas). `POST /api/neurosim/escenarios`.
+- Modificados: `world.py` (**terraza aluvial** en el fondo del valle: antes no había terreno llano para viviendas;
+  `apply_reforestation`), `engine.py` y `events.py` (parámetro `observer` por paso; medidas `reforestacion`,
+  `drenaje`), `api/neurosim.py`, `descriptor.py` (v0.3.0), frontend (pestaña «Escenarios A/B/C»: viviendas por
+  color de daño, rutas verdes/rojas, zonas seguras, tabla comparativa con niños y adultos a salvo, tabla por vivienda).
+- Medidas de C (actúan sobre la física, magnitud hipotética): lluvia → reforestación; aluvión → desagüe de la
+  laguna; huayco → reforestación + drenaje de laderas.
+- Resultados de ejemplo (64², 30 viviendas, retraso 5 min, alerta a 0 min):
+  aluvión: A 21 hogares atrapados, 21/60 niños a salvo → B 0 atrapados, 38/60 → C además daño severo 30 → 18.
+  Efecto secundario honesto en lluvia: la reforestación frena el agua y una vivienda pasa a daño leve en C.
+- Suite del backend: **317 pruebas, todas pasan**. `npm run build` sin errores. Sin revisión visual todavía.
+
+## Próximos pasos
+1. Revisión visual de `#/neurosim` por el responsable (servidor con el `.bat`; simular requiere rol analista).
+2. Fase 7: IA ↔ simulación (terreno desde DEM real con `neuro3d/dem.py`; susceptibilidad de NEUROPREDICTION
+   para elegir zonas/parámetros; etiquetas medido/histórico/simulado/predicho).
+3. Pendiente técnico: 2.º orden (MUSCL); arrastre de lecho en detritos; viviendas como obstáculos al flujo;
+   umbrales de vivienda revisados con SENCICO / CENEPRED.
+4. Retomar las órdenes 4–10 de puesta en marcha (servidor parado; ver «Problemas conocidos»).
+
+## Problemas conocidos
+- El repositorio es **público**, pero `docs/ESTRATEGIA_GITHUB_Y_VERSIONADO.md` dice «privado». Decide el responsable.
+- **Sin archivo LICENSE**: limita el código externo reutilizable a MIT/BSD/Apache.
+- En esta laptop (16 GB, perfil estándar): servidor parado tras cerrarse la ventana del `.bat`; `.sin_supabase`
+  no se creó (el `.bat` volverá a preguntar por Supabase).
+- Git de esta laptop sin `user.name`/`user.email`: no se pueden hacer commits hasta configurarlos.
+- pytest y httpx (de `requirements-dev.txt`) se instalaron en `backend\.deps` (local, ignorado por git) para
+  ejecutar las pruebas. El primer `pip install --target` dejó pytest sin instalar (carpetas ya existentes);
+  el segundo intento funcionó.

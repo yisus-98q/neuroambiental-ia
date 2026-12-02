@@ -15,6 +15,7 @@ from app.modules.neuro3d.descriptor import DESCRIPTOR as NEURO3D
 from app.modules.neurogeo.descriptor import DESCRIPTOR as NEUROGEO
 from app.modules.neuroindustrial.descriptor import DESCRIPTOR as NEUROINDUSTRIAL
 from app.modules.neuroprediction.descriptor import DESCRIPTOR as NEUROPREDICTION
+from app.modules.neurosim.descriptor import DESCRIPTOR as NEUROSIM
 from app.modules.neurovision.descriptor import DESCRIPTOR as NEUROVISION
 from app.modules.neurotraining.descriptor import DESCRIPTOR as NEUROTRAINING
 from app.modules.neurovoice.descriptor import DESCRIPTOR as NEUROVOICE
@@ -50,7 +51,7 @@ def build_registry() -> ModuleRegistry:
     reg = ModuleRegistry()
     for d in (NEURODATA, ALERTS, ENVIRONMENTAL, TERRAIN, BIODIVERSITY, NEUROGEO, MINING, DISASTERS,
               CONSTRUCTION, NEUROTRAINING, NEUROVISION, NEUROINDUSTRIAL, NEURO3D, NEUROPREDICTION, NEUROVOICE,
-              VALIDATION, SIMULATOR):
+              VALIDATION, SIMULATOR, NEUROSIM):
         reg.register(d)
     return reg
 
