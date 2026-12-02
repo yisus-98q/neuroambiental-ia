@@ -17,6 +17,7 @@ from app.api import (
     disasters,
     validation,
     environmental,
+    jobs as jobs_api,
     lab,
     neuro3d,
     neurocore,
@@ -79,8 +80,17 @@ def create_app() -> FastAPI:
 
     for module in (system, auth, neurocore, neurodata, alerts, biodiversity, environmental, neurotraining, neuroprediction, neurovision,
                    neuro3d, simulation, simulator, terrain, construction, disasters, validation,
-                   neurovoice, territories, voicenotes, supabase, lab, automation, scenariolab, neurosim):
+                   neurovoice, territories, voicenotes, supabase, lab, automation, scenariolab, neurosim, jobs_api):
         app.include_router(module.router)
+
+    @app.on_event("startup")
+    def _resume_jobs() -> None:
+        """Job Manager: recupera los trabajos que quedaron a medias y retoma la cola (no depende del navegador)."""
+        from app.core import jobmanager
+        try:
+            jobmanager.startup()
+        except Exception:  # noqa: BLE001 - sin BD migrada el servidor arranca igual; queda en el registro
+            log.exception("No se pudo recuperar la cola de trabajos")
 
     _mount_frontend(app)
     return app

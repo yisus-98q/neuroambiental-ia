@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import itertools
 import statistics
-import threading
 import time
 from datetime import UTC, datetime
 
@@ -92,12 +91,28 @@ def create(db: Session, user: User, *, name: str, dataset_id: str, task: str, ta
 
 
 def recover(db: Session) -> None:
-    """Tras un reinicio, una campaña «ejecutando» sin trabajador vivo pasa a «pausada» (se reanuda a mano)."""
-    if _WORKER.is_alive():
-        return
+    """Una campaña «ejecutando/en_cola» sin trabajo activo en el Job Manager pasa a «pausada» (se reanuda a mano).
+    Las que sí tienen trabajo las retoma el Job Manager desde su punto de control al arrancar el servidor."""
+    from app.models.job import ACTIVE_STATES, Job
+    active = {k.split(":", 1)[1] for k in db.scalars(select(Job.dedup_key).where(
+        Job.kind == "campaña", Job.status.in_(ACTIVE_STATES))) if k}
     for c in db.scalars(select(ExperimentCampaign).where(ExperimentCampaign.status.in_(("ejecutando", "en_cola")))):
-        c.status = "pausada"
+        if c.id not in active:
+            c.status = "pausada"
     db.commit()
+
+
+def close_orphans(db: Session, campaign_id: str) -> int:
+    """Un experimento que quedó «en_proceso» porque el servidor se detuvo se marca interrumpido. Su índice no
+    avanzó, así que se repite una sola vez: no se duplican experimentos terminados."""
+    n = 0
+    for r in db.scalars(select(Run).where(Run.run_type == "experimento", Run.status == "en_proceso")):
+        if (r.parameters or {}).get("campaign_id") == campaign_id:
+            r.status, r.finished_at = "error", _now()
+            r.result_summary = {"error": "Interrumpido: el servidor se detuvo durante el experimento.", "interrumpido": True}
+            n += 1
+    db.commit()
+    return n
 
 
 def check_can_start(c: ExperimentCampaign) -> str:
@@ -187,30 +202,6 @@ def run_campaign(campaign_id: str, max_steps: int | None = None) -> None:
                 time.sleep(5)          # otro trabajo pesado en curso: se espera, no cuenta como fallo
                 continue
             steps += 1
-
-
-def _worker_loop() -> None:
-    while True:
-        with SessionLocal() as db:
-            nxt = db.scalars(select(ExperimentCampaign).where(ExperimentCampaign.status.in_(("en_cola", "ejecutando")))
-                             .order_by(ExperimentCampaign.started_at)).first()
-            cid = nxt.id if nxt else None
-        if cid is None:
-            return
-        run_campaign(cid)
-
-
-_WORKER = threading.Thread()
-_WLOCK = threading.Lock()
-
-
-def ensure_worker() -> None:
-    """Un único hilo trabajador por proceso (el servidor corre con un solo worker)."""
-    global _WORKER
-    with _WLOCK:
-        if not _WORKER.is_alive():
-            _WORKER = threading.Thread(target=_worker_loop, name="neuro-campaigns", daemon=True)
-            _WORKER.start()
 
 
 # ───────────── Comparación y recomendaciones ─────────────

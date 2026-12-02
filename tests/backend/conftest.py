@@ -10,6 +10,7 @@ _TMP = Path(tempfile.mkdtemp(prefix="neuro_test_"))
 os.environ["NEURO_DATABASE_URL"] = f"sqlite:///{(_TMP / 'test.db').as_posix()}"
 os.environ["NEURO_UPLOADS_DIR"] = str(_TMP / "uploads")
 os.environ["NEURO_MAX_UPLOAD_MB"] = "1"
+os.environ["NEURO_JOBS_WORKER"] = "0"   # la cola del Job Manager se ejecuta a mano en las pruebas
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

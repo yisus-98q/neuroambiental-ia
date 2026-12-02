@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
+import { JobsPanel } from "../components/JobsPanel";
 import { ErrorText, Loading } from "../components/Notice";
 import { fmtDate } from "../services/api";
 import type { Alert, Dashboard, Layer } from "../services/types";
@@ -175,6 +176,7 @@ export function HomePage() {
         </div>
 
         <div className="home-side">
+          <JobsPanel compact />
           <div className="card">
             <div className="card-head"><h2 className="title-icon"><Icon name="shield" size={20} /> Alertas por nivel</h2>
               <a href="#/alertas" className="link-accent">Ver →</a></div>

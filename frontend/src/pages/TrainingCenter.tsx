@@ -4,6 +4,7 @@ import { ErrorText, Loading, Notice } from "../components/Notice";
 import { apiBlobUrl, canWrite, fmtDate, post, session } from "../services/api";
 import type { AIModel, DataRecord, ModuleInfo, PredictResult } from "../services/types";
 import { useApi } from "../services/useApi";
+import { JobsPanel, TERMINAL, usePoll, type Job } from "../components/JobsPanel";
 
 /** Estados honestos del ciclo de vida (sección 11 del prompt de integración). */
 const STATE_LABEL: Record<string, [string, string]> = {
@@ -36,6 +37,7 @@ export function TrainingCenter() {
         Modelos ligeros de scikit-learn (sin redes neuronales profundas todavía). Terminar un entrenamiento <strong>no aprueba</strong> un modelo:
         solo un administrador puede validarlo, con evidencia, y nunca si se entrenó con datos simulados.
       </Notice>
+      <JobsPanel />
       <div className="grid grid-2">
         <DatasetPanel datasets={datasets.data} loading={datasets.loading} />
         <ModelList models={models.data} selected={selected} onSelect={setSelected} onCreated={reload} writable={canWrite(user)} />
@@ -167,6 +169,7 @@ function TrainForm({ model, datasets, onDone }: { model: AIModel; datasets: Data
   const [features, setFeatures] = useState<string[]>(model.features ?? []);
   const [algorithm, setAlgorithm] = useState(model.algorithm || "random_forest");
   const [busy, setBusy] = useState(false);
+  const [jobId, setJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const columns = useMemo(() => (datasets.find((d) => d.id === dsId)?.extra.columns as string[] | undefined) ?? [], [datasets, dsId]);
   const algos = task === "clasificacion"
@@ -182,9 +185,18 @@ function TrainForm({ model, datasets, onDone }: { model: AIModel; datasets: Data
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null);
-    try { await post(`/api/neurotraining/models/${model.id}/train`, { dataset_record_id: dsId, task, target, features, algorithm, seed: Number(seed), split }); onDone(); }
-    catch (err) { setError((err as Error).message); } finally { setBusy(false); }
+    try {
+      // Se encola en el backend: sigue aunque se cambie de página, se recargue o se pierda la conexión.
+      const job = await post<Job>(`/api/jobs/entrenamiento/${model.id}`, { dataset_record_id: dsId, task, target, features, algorithm, seed: Number(seed), split });
+      setJobId(job.id);
+    } catch (err) { setError((err as Error).message); setBusy(false); }
   }
+  const { data: job } = usePoll<Job>(jobId ? `/api/jobs/${jobId}` : null, 2000);
+  useEffect(() => {
+    if (!job || !TERMINAL.includes(job.estado)) return;
+    setBusy(false); setJobId(null);
+    if (job.estado === "completed") onDone(); else setError(job.error ?? `El trabajo terminó en estado «${job.estado}».`);
+  }, [job?.estado]);
 
   return (
     <form className="card stack" onSubmit={submit}>
@@ -223,7 +235,7 @@ function TrainForm({ model, datasets, onDone }: { model: AIModel; datasets: Data
         ))}{columns.length === 0 && <span className="small muted">Elija un dataset.</span>}</div>
       </fieldset>
       <div><button className="btn" disabled={busy || !dsId || !target || features.length === 0}>{busy ? "Entrenamiento en ejecución…" : "Entrenar"}</button></div>
-      {busy && <p className="small muted" style={{ margin: 0 }}>El entrenamiento se ejecuta en el servidor; esta pantalla espera el resultado real (sin barra de progreso simulada).</p>}
+      {busy && <p className="small muted" style={{ margin: 0 }}>El entrenamiento se ejecuta en el servidor; puede salir de esta pantalla: el trabajo sigue y su estado aparece en «Trabajos del backend».</p>}
       <ErrorText error={error} />
     </form>
   );

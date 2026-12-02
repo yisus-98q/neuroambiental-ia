@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core import hardware, jobs, research
+from app.core import hardware, jobmanager, jobs, research
 from app.core.audit import audit
 from app.core.config import PROJECT_ROOT
 from app.core.security import get_current_user, require_role
@@ -231,9 +231,12 @@ def campaign_action(cid: str, body: CampaignAction, user: User = Depends(researc
         raise HTTPException(409, str(exc)) from exc
     audit(db, f"campana_{body.accion}", user_id=user.id, target_type="campaign", target_id=c.id,
           details={"siguiente": c.next_index, "total": len(c.plan)})
-    if c.status == "en_cola":
-        cmp.ensure_worker()
-    return cmp.public(c)
+    out = cmp.public(c)
+    if c.status == "en_cola":     # la ejecuta el Job Manager del backend: sigue aunque se cierre el navegador
+        job, _ = jobmanager.submit(db, "campaña", config={"campaign_id": c.id}, dedup_key=f"campaña:{c.id}",
+                                   user_id=user.id)
+        out["trabajo_id"] = job.id
+    return out
 
 
 # ───────────── Training Core por dominio y Dataset Lab ─────────────

@@ -66,7 +66,6 @@ def test_profile_limit_blocks_big_campaigns_on_light_pc(client, analyst_h, lab, 
 
 
 def test_sequential_run_pause_resume_and_compare(client, analyst_h, lab, monkeypatch):
-    monkeypatch.setattr(cmp, "ensure_worker", lambda: None)    # en la prueba el trabajador se ejecuta a mano
     c = client.post("/api/lab/campaigns", headers=analyst_h, json=_body(lab, n_semillas=1)).json()   # 16
     assert client.post(f"/api/lab/campaigns/{c['id']}/action", headers=analyst_h, json={"accion": "iniciar"}).json()["estado"] == "en_cola"
     cmp.run_campaign(c["id"], max_steps=5)
