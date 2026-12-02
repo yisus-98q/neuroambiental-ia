@@ -38,6 +38,9 @@ export function JobsPanel({ compact = false }: { compact?: boolean }) {
   const act = (id: string, accion: string) => post(`/api/jobs/${id}/accion`, { accion }).then(() => setErr(null))
     .catch((e: Error) => setErr(e.message));
   const list = compact ? est?.activos ?? [] : recent ?? [];
+  // Estado real del cerebro y de la voz (solo en el inicio)
+  const { data: prov } = usePoll<{ llm_local: { disponible: boolean; nota: string } }>(compact ? "/api/neurovoice/agent/provider" : null, 30000);
+  const { data: tts } = usePoll<{ disponible: boolean; voz: string | null }>(compact ? "/api/neurovoice/tts/estado" : null, 30000);
 
   return (
     <section className="card stack" aria-label="Trabajos del backend">
@@ -49,6 +52,13 @@ export function JobsPanel({ compact = false }: { compact?: boolean }) {
             : "Consultando…"}
         </span>
       </div>
+      {compact && (
+        <div className="small muted" style={{ display: "grid", gap: 2 }}>
+          <span>Backend: {offline ? "sin conexión" : est ? (est.trabajador_activo ? "trabajando" : "en espera") : "…"}</span>
+          <span>Agente: {prov ? (prov.llm_local.disponible ? "modelo de lenguaje local activo" : "red local de intenciones (modo alternativo)") : "…"}</span>
+          <span>Voz: {tts ? (tts.disponible ? `Piper · ${tts.voz}` : "voz del navegador (Piper no disponible)") : "…"}</span>
+        </div>
+      )}
       {list.length === 0 && <p className="small muted" style={{ margin: 0 }}>No hay trabajos {compact ? "en curso" : "registrados"}.</p>}
       {list.map((j) => (
         <div key={j.id} className="stack" style={{ gap: 4 }}>
