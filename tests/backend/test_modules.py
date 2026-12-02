@@ -63,7 +63,7 @@ def test_conversations_are_private(client, analyst_h, admin_h):
 def test_dashboard_counts_come_from_db(client, admin_h):
     d = client.get("/api/dashboard", headers=admin_h).json()
     assert d["records"]["total"] == d["records"]["real"] + d["records"]["simulated"]
-    assert len(d["modules"]) == 18   # 17 + neurosim (motor de simulación territorial, dic. 2026)
+    assert len(d["modules"]) == 19   # 17 + neurosim (simulación territorial) + rocklab (NEURO ROCK LAB), dic. 2026
 
 
 def test_territory_geometry_validated(client, analyst_h):
@@ -75,7 +75,7 @@ def test_territory_geometry_validated(client, analyst_h):
 
 def test_neurocore_overview_is_verifiable(client, reader_h):
     o = client.get("/api/neurocore/overview", headers=reader_h).json()
-    assert o["modulos"]["total"] == 18 and sum(o["modulos"]["por_estado"].values()) == 18
+    assert o["modulos"]["total"] == 19 and sum(o["modulos"]["por_estado"].values()) == 19
     assert "validados" in o["modelos"] and "experimentos" in o["validacion_cientifica"]
     assert o["recursos"]["perfil"]["name"] in ("ligero", "estandar", "potente")
     assert isinstance(o["actividad_reciente"], list) and "registrado" in o["nota"]

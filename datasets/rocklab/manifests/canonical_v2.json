@@ -1,0 +1,105 @@
+{
+  "schema": "rocklab.canonical/1",
+  "version": "v2",
+  "generated_at": "2026-11-25T09:14:04+00:00",
+  "source": {
+    "record_prefix": "6d4212ddbe7246ddbe0a0252af364d24",
+    "path": "data/uploads/2026/11/6d4212ddbe7246ddbe0a0252af364d24.csv",
+    "sha256": "18ff18c3998dfdb0e5de3742cf53947578b6e788beaac612c01c7fff2a553a93",
+    "bytes": 46492,
+    "rows": 702,
+    "columns": [
+      "latitud",
+      "longitud",
+      "pendiente_deg",
+      "elevacion_m",
+      "curvatura",
+      "tpi_m",
+      "dist_cauce_m",
+      "ndvi_anillo",
+      "evento"
+    ]
+  },
+  "inventory": {
+    "record_prefix": "d47196d8d9ad4b9cb6187b42de80f4e2",
+    "path": "data/uploads/2026/11/d47196d8d9ad4b9cb6187b42de80f4e2.geojson",
+    "sha256": "4306cb1aaa5d8193a8c26e04ee06aa8b78961cb050f8ca61c700098aaadf9dc0",
+    "features": 181,
+    "matched_by_events": 180,
+    "unmatched_by_events": 1
+  },
+  "layers": {
+    "litologia": {
+      "record_prefix": "8575041ea7f940e3a51797ab27f18d33",
+      "polygons": 1131,
+      "sin_poligono": 1,
+      "varios_poligonos": 0,
+      "poligonos_usados": 236
+    },
+    "geomorfologia": {
+      "record_prefix": "9497543f54734946837e0f6709faf378",
+      "polygons": 473,
+      "sin_poligono": 1,
+      "varios_poligonos": 1,
+      "poligonos_usados": 138
+    }
+  },
+  "output": {
+    "path": "data/rocklab/processed/rocklab_v2.csv",
+    "sha256": "7ab8c2011e7fb0aa38500dc26fa78173790149778d42426a0bef6c5292318858",
+    "bytes": 81118,
+    "rows": 702,
+    "columns": [
+      "row_id",
+      "latitud",
+      "longitud",
+      "pendiente_deg",
+      "elevacion_m",
+      "curvatura",
+      "tpi_m",
+      "dist_cauce_m",
+      "ndvi_anillo",
+      "evento",
+      "proceso",
+      "litologia",
+      "geomorfologia"
+    ]
+  },
+  "counts": {
+    "rows": 702,
+    "events": 180,
+    "absences": 522,
+    "processes": {
+      "1100": 32,
+      "1300": 68,
+      "1500": 55,
+      "1600": 17,
+      "1700": 8
+    },
+    "exact_duplicate_rows": 0,
+    "near_duplicate_pairs_lt_50m": 1,
+    "event_inventory_duplicate_matches": 0,
+    "missing_numeric": {
+      "pendiente_deg": 0,
+      "elevacion_m": 0,
+      "curvatura": 0,
+      "tpi_m": 0,
+      "dist_cauce_m": 0
+    }
+  },
+  "validation": {
+    "event_match_max_m": 100.0,
+    "absence_min_dist_m": 50.0,
+    "events_far_from_inventory": 0,
+    "absences_near_inventory": 0,
+    "labels_verified": true
+  },
+  "notes": [
+    "Las etiquetas de eventos coinciden con el inventario INGEMMET dentro de 100 m.",
+    "Las ausencias son pseudo-ausencias: 'sin evento inventariado' no significa 'sin peligro'.",
+    "El significado de los códigos TIP_PELIGRO no está confirmado por INGEMMET.",
+    "El NDVI de v2 es posterior a los eventos: posible fuga temporal; se usa solo en ablación.",
+    "Litología/geomorfología: posible circularidad (depósitos cartografiados a partir de los eventos).",
+    "latitud/longitud se usan solo para agrupar espacialmente, nunca como variables."
+  ]
+}

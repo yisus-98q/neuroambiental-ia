@@ -25,7 +25,7 @@ def test_health(client):
 def test_eight_specialized_modules_plus_core_systems(client):
     keys = {m["key"] for m in client.get("/api/neurocore/modules").json()}
     assert {"environmental", "mining", "biodiversity", "terrain", "disasters", "construction", "alerts",
-            "neurovoice", "neurodata", "neurotraining",
+            "neurovoice", "neurodata", "neurotraining", "rocklab",
             # Arquitectura de integración avanzada (contratos, en desarrollo salvo lo implementado)
             "neurogeo", "neurovision", "neuroindustrial", "neuro3d", "neuroprediction",
             # Fortalecimiento científico
