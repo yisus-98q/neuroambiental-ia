@@ -22,6 +22,22 @@ Leyenda: ✅ comprobado con evidencia · 🟡 comprobado en parte · ❌ no comp
 | 12 | La interfaz mantiene un rendimiento aceptable | ❌ | La esfera usa una sola `Mesh` de 48×36, 180 partículas y sin texturas; se pausa si la pestaña no se ve; el equipo de 4 GB cae solo al respaldo CSS | **No se midió el rendimiento real** en la laptop de 16 GB |
 | 13 | La arquitectura de voz está lista para la prueba final | 🟡 | Interfaces `SttProvider`/`TtsProvider`, registro, proveedor del navegador, panel comparativo (latencia medida de una voz local: 282 ms) y documento de evaluación | **El micrófono real no se probó**, ni la precisión en español peruano. La voz definitiva queda pendiente, como se pidió |
 
+## Huecos respecto al texto de la ampliación que la tabla de arriba NO recogía
+
+Detectados al releer el documento contra el prompt (2026-12-02). Ninguno está resuelto.
+
+| Pedido en la ampliación | Estado real |
+|---|---|
+| «La esfera debe aparecer **inicialmente en el centro**» | No: al cargar la app solo se ve el botón flotante abajo a la derecha; la esfera central aparece **al abrirlo**. Falta decidir si debe estar abierta al entrar |
+| TTS con «reproducción progresiva cuando sea posible» | No: se sintetiza la respuesta completa de una vez (el navegador no da streaming) |
+| «Detección de inicio y fin de voz» propia | No: se usa la del reconocedor del navegador |
+| «Diseño adaptable a diferentes resoluciones» | Parcial: el tamaño de la esfera sigue el alto/ancho de la ventana, pero **no se probó en pantallas pequeñas** ni en móvil |
+| Preguntas de justificación (¿por qué se seleccionó esta zona?, ¿por qué se considera vulnerable?) | Parcial: `explicar_vulnerabilidad` y el informe explican con los datos de la simulación; **no existe «selección de zona»** porque el terreno es sintético |
+| Viviendas: representar **cimientos, muros, techos, entorno y drenaje** | No: NEUROSIM tiene 5 tipologías con umbrales de daño, no una representación por elementos constructivos. El material «piedra con barro / ladrillo / madera» se limita a las tipologías existentes |
+| «Simula el efecto del Fenómeno El Niño» | Se representa como lluvia intensa y prolongada, y el asistente lo dice; no hay un modelo del fenómeno |
+| Aclaraciones cuando falta información | Solo se pregunta por lo esencial (el fenómeno); el resto usa valores por defecto declarados, no se pregunta cada parámetro |
+| Distinguir «modelo simplificado» de «modelo físico validado» | Todo lo simulado se etiqueta «prototipo, no calibrado»; **no hay ningún modelo validado** que mostrar |
+
 ## Fallos reales encontrados y corregidos durante la validación
 
 1. La voz anterior pisaba el estado tras confirmar una acción (volvía a «esperando confirmación» con la acción ejecutándose).
