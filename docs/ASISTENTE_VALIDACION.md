@@ -24,11 +24,11 @@ Leyenda: ✅ comprobado con evidencia · 🟡 comprobado en parte · ❌ no comp
 
 ## Huecos respecto al texto de la ampliación que la tabla de arriba NO recogía
 
-Detectados al releer el documento contra el prompt (2026-12-02). Ninguno está resuelto.
+Detectados al releer el documento contra el prompt (2026-12-02). Resuelto solo el primero.
 
 | Pedido en la ampliación | Estado real |
 |---|---|
-| «La esfera debe aparecer **inicialmente en el centro**» | No: al cargar la app solo se ve el botón flotante abajo a la derecha; la esfera central aparece **al abrirlo**. Falta decidir si debe estar abierta al entrar |
+| «La esfera debe aparecer **inicialmente en el centro**» | **Resuelto**: se abre centrada la primera vez que se entra en cada sesión del navegador; si se cierra, no vuelve a abrirse sola al recargar (queda el botón flotante) |
 | TTS con «reproducción progresiva cuando sea posible» | No: se sintetiza la respuesta completa de una vez (el navegador no da streaming) |
 | «Detección de inicio y fin de voz» propia | No: se usa la del reconocedor del navegador |
 | «Diseño adaptable a diferentes resoluciones» | Parcial: el tamaño de la esfera sigue el alto/ancho de la ventana, pero **no se probó en pantallas pequeñas** ni en móvil |

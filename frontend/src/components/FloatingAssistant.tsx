@@ -47,7 +47,9 @@ export function moduleFromRoute(route: string): string | null {
 }
 
 export function FloatingAssistant({ route }: { route: string }) {
-  const [open, setOpen] = useState(false);
+  // la ampliación pide que la esfera aparezca al centro al entrar; solo la primera vez por sesión del navegador
+  const [open, setOpen] = useState(() => { try { return sessionStorage.getItem("neurovoice_visto") === null; } catch { return false; } });
+  useEffect(() => { try { sessionStorage.setItem("neurovoice_visto", "si"); } catch { /* sin almacenamiento: se queda como está */ } }, []);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [state, setState] = useState<State>("inactivo");
