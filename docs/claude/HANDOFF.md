@@ -150,7 +150,11 @@ Plan completo (fases B–I, 14 herramientas, riesgos y pruebas) en la nota de Ob
   el primer fotograma y `frames[-1]` rompía la página (pantalla en blanco); ahora `dt ≥ 0` y el índice está acotado.
   Faltan de las 14 herramientas: explain_platform, explain_module, get_coordinates, get_territory_data,
   get_risk_assessment, get_prevention_measures, generate_technical_report, export_simulation.
-- [ ] F — Explicaciones desde `docs/` · [ ] G — Geoespacial, matriz de riesgo, informes · [ ] H — Interfaces STT/TTS y
+- [x] F — Explicaciones (`neurovoice/knowledge_tools.py`): `explain_platform` (AGENTS.md + conteos reales del registro
+  + algoritmos reales del entrenador) y `explain_module` (descriptor de NEUROCORE: descripción, entradas, salidas,
+  capacidades implementadas, dependencias, pendiente y limitaciones; fuente citada). Si el módulo no existe, pregunta.
+  Pruebas: `tests/backend/test_conocimiento.py` (5). Precisión de intenciones en frases no vistas: **23/23** con 32 herramientas.
+- [ ] G — Geoespacial, matriz de riesgo, informes · [ ] H — Interfaces STT/TTS y
   evaluación (voz definitiva al final) · [ ] I — Validación integrada.
 - Sin LLM autorizado: la conversación es por intenciones y preguntas de aclaración, no libre.
 - La otra laptop tiene **16 GB (perfil estándar)**: campañas de hasta 200 experimentos y 10 semillas.

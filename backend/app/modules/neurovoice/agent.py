@@ -640,3 +640,4 @@ TOOLS.update({t.key: t for t in [
 
 # Herramientas territoriales (NEUROSIM): se registran al final para que existan todas las demás.
 from app.modules.neurovoice import territorial_tools  # noqa: E402,F401
+from app.modules.neurovoice import knowledge_tools  # noqa: E402,F401
