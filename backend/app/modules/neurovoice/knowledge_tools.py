@@ -19,8 +19,13 @@ from app.modules.neurovoice.agent import Result, Tool, norm
 FICHAS = "docs/FICHAS_TECNICAS_MODULOS.md"
 
 
+def _plain(text: str) -> str:
+    """Sin marcas de Markdown (**, `): el asistente lee sus respuestas en voz alta y no debe decir «asterisco»."""
+    return re.sub(r"\s+", " ", re.sub(r"[*`]", "", text)).strip()
+
+
 def _cut(text: str, n: int) -> str:
-    text = re.sub(r"\s+", " ", text).strip()
+    text = _plain(text)
     return text if len(text) <= n else text[: n - 1].rstrip() + "…"
 
 
@@ -90,7 +95,7 @@ def _platform(db: Session, user: User, a: dict) -> Result:
         "son alertas oficiales ni sustituyen a INDECI/COEN, y ningún modelo está validado para decidir sobre un lugar. "
         f"Fuentes: {', '.join(sources)}. Pregúnteme por un módulo concreto («explícame NEURODISASTER») para ver sus entradas, "
         "salidas y limitaciones.")
-    return Result(reply, data={"fuentes": sources})
+    return Result(_plain(reply), data={"fuentes": sources})
 
 
 def _module(db: Session, user: User, a: dict) -> Result:
@@ -120,7 +125,7 @@ def _module(db: Session, user: User, a: dict) -> Result:
     if d.limitations:
         parts.append("Limitación principal: " + _cut(d.limitations[0], 300))
     parts.append(f"Fuentes: descriptor del módulo en NEUROCORE (código) y {FICHAS}.")
-    return Result(" ".join(parts), data={"modulo": d.key, "fuentes": ["descriptor NEUROCORE", FICHAS]})
+    return Result(_plain(" ".join(parts)), data={"modulo": d.key, "fuentes": ["descriptor NEUROCORE", FICHAS]})
 
 
 TOOLS_NEW = [

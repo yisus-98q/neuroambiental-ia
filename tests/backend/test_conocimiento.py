@@ -31,6 +31,7 @@ def test_platform_explanation_uses_real_counts_and_cites_sources(client, reader_
     by = {s: sum(d.status.value == s for d in reg) for s in ("operativo", "parcial", "en_desarrollo")}
     assert f"{len(reg)} módulos registrados" in r and f"{by['operativo']} operativos" in r and f"{by['en_desarrollo']} en desarrollo" in r
     assert "no son alertas oficiales" in r and "Fuentes:" in r and "AGENTS.md" in r
+    assert "*" not in r and "`" not in r                    # se lee en voz alta: sin marcas de Markdown
 
 
 def test_module_explanation_comes_from_the_descriptor(client, reader_h):
@@ -39,6 +40,7 @@ def test_module_explanation_comes_from_the_descriptor(client, reader_h):
     done = sum(c.implemented for c in d.capabilities)
     assert (d.codename or d.name) in r and f"{done} de {len(d.capabilities)} capacidades implementadas" in r
     assert "Entradas:" in r and "Limitación principal:" in r and "Fuentes:" in r and d.limitations[0][:40] in r
+    assert "*" not in r and "`" not in r
 
 
 def test_unknown_module_is_asked_not_invented(client, reader_h):

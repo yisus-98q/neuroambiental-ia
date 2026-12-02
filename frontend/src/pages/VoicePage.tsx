@@ -5,6 +5,7 @@ import { VoiceNotes } from "../components/VoiceNotes";
 import { post } from "../services/api";
 import type { ModuleInfo } from "../services/types";
 import { useApi } from "../services/useApi";
+import { VoiceCompare } from "../components/assistant/voice/VoiceCompare";
 
 /* NEUROVOICE IA — Fase 7: voz en el navegador.
    - Reconocimiento: Web Speech API de Chrome/Edge (el AUDIO SE ENVÍA A GOOGLE; requiere consentimiento).
@@ -178,6 +179,7 @@ export function VoicePage() {
         </form>
         <ErrorText error={error} />
       </div>
+      <VoiceCompare />
       <VoiceNotes dictation={[...msgs].reverse().find((m) => m.role === "usuario" && m.via === "voz")?.content} />
     </div>
   );

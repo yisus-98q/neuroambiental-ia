@@ -2,7 +2,7 @@
 Un trabajo pesado a la vez (core.jobs), con límites por perfil de hardware. Todo resultado es «simulado»."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from app.core import hardware, jobs
@@ -40,6 +40,41 @@ def asistente_ultimo(user: User = Depends(get_current_user)) -> dict:
     if r is None:
         raise HTTPException(404, "El asistente aún no ha ejecutado ninguna simulación en esta sesión del servidor.")
     return r
+
+
+def _last_or_404(user: User) -> dict:
+    from app.modules.neurovoice import territorial_tools
+    r = territorial_tools.last_result(user.id)
+    if r is None:
+        raise HTTPException(404, "El asistente aún no ha ejecutado ninguna simulación en esta sesión del servidor.")
+    return r
+
+
+@router.get("/asistente/informe")
+def asistente_informe(user: User = Depends(get_current_user)) -> Response:
+    """Informe técnico (Markdown, 20 secciones + matriz de riesgo) de la última simulación A/B/C del usuario."""
+    from app.modules.neurosim import report
+    from app.modules.neurovoice import geo_tools
+    r = _last_or_404(user)
+    md = report.technical_report(r, geo_tools.TERR.get(user.id), user.username)
+    return Response(md, media_type="text/markdown; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="informe_neurosim_{r["tipo"]}.md"'})
+
+
+@router.get("/asistente/exportar")
+def asistente_exportar(formato: str = Query("json", pattern="^(json|csv)$"), user: User = Depends(get_current_user)) -> Response:
+    """Exportación trazable de la última simulación: CSV de viviendas por escenario o JSON con parámetros, resultados y matriz de riesgo."""
+    import json
+
+    from app.modules.neurosim import report
+    from app.modules.neurovoice import geo_tools
+    r = _last_or_404(user)
+    if formato == "csv":
+        return Response(report.export_csv(r), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="simulacion_{r["tipo"]}.csv"'})
+    body = json.dumps(report.export_json(r, geo_tools.TERR.get(user.id)), ensure_ascii=False, indent=1, default=str)
+    return Response(body, media_type="application/json; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="simulacion_{r["tipo"]}.json"'})
 
 
 @router.get("/mundo")

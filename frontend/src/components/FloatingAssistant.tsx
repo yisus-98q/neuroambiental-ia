@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { activeContext } from "../services/activeContext";
-import { post } from "../services/api";
+import { apiBlobUrl, post } from "../services/api";
 import { loadResearch } from "../services/research";
 import { Icon } from "./Icon";
 import { AssistantSphere } from "./assistant/AssistantSphere";
 import { cssFallbackState, deriveSphereState, OUTCOME_MS, STATE_LABEL as SPHERE_LABEL, type Outcome } from "./assistant/sphereStates";
+import { voice, type SttSession, type TtsHandle } from "./assistant/voice";
 import { VoiceSphere } from "./VoiceSphere";
 
 /* Asistente flotante NEUROVOICE IA (Fase 5 de NEUROAMBIENTAL IA 2.0).
@@ -14,18 +15,6 @@ import { VoiceSphere } from "./VoiceSphere";
      y síntesis local del navegador (voz automática del sistema; nunca la voz del usuario).
    - Idiomas: las respuestas se generan en español. Inglés y portugués solo para reconocimiento/síntesis
      (NO probados); quechua y aimara no tienen voz disponible en el navegador. */
-
-interface RecEvent { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }
-interface Rec {
-  lang: string; interimResults: boolean; continuous: boolean;
-  onresult: ((e: RecEvent) => void) | null; onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null;
-  start(): void; stop(): void; abort(): void;
-}
-type RecCtor = new () => Rec;
-const getRec = (): RecCtor | null => {
-  const w = window as unknown as { SpeechRecognition?: RecCtor; webkitSpeechRecognition?: RecCtor };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-};
 
 const CONSENT_KEY = "neurovoice_asr_consent";   // el mismo que la página NEUROVOICE
 const LANGS = [
@@ -38,7 +27,8 @@ const LANGS = [
 ];
 type State = "inactivo" | "escuchando" | "procesando" | "respondiendo" | "confirmar";
 interface Step { n: number; texto: string; herramienta: string; estado: string; confianza: number; respuesta: string | null; delegado?: boolean }
-interface AgentOut { estado: string; reply: string; pasos: Step[]; accion: { tipo: string; ruta?: string } | null;
+interface DownloadFile { ruta: string; nombre: string; etiqueta: string }
+interface AgentOut { estado: string; reply: string; pasos: Step[]; accion: { tipo: string; ruta?: string; archivos?: DownloadFile[] } | null;
   pendiente?: { id: string; herramienta: string }; ok?: boolean; conversation_id?: string }
 interface Msg { role: "usuario" | "asistente"; content: string; pasos?: Step[]; estado?: string }
 const STEP_LABEL: Record<string, string> = { COMPLETED: "hecho", FAILED: "falló", DENIED: "sin permiso", WAITING_CONFIRMATION: "confirmar",
@@ -67,6 +57,7 @@ export function FloatingAssistant({ route }: { route: string }) {
   const [always, setAlways] = useState(() => { try { return sessionStorage.getItem("neurovoice_always") === "si"; } catch { return false; } });
   const [awake, setAwake] = useState(false);
   const [view, setView] = useState<"esfera" | "panel">("esfera");    // esfera central (por defecto) o panel con historial
+  const [files, setFiles] = useState<DownloadFile[]>([]);            // archivos que el asistente dejó listos (informe, exportación)
   const [executing, setExecuting] = useState(false);                  // una acción confirmada se está ejecutando en el servidor
   const [waitingSince, setWaitingSince] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -77,7 +68,7 @@ export function FloatingAssistant({ route }: { route: string }) {
   const speechRef = useRef(0);                                        // anula el "fin" de una voz que ya fue reemplazada o cortada
   const reqRef = useRef(0);                                           // la respuesta de una solicitud interrumpida se descarta
   const levelRef = useRef(0);                                         // nivel de sonido real (0-1) para la esfera
-  const contRef = useRef<Rec | null>(null);
+  const contRef = useRef<SttSession | null>(null);
   const startRef = useRef<(() => void) | null>(null);
   const speakingRef = useRef(false);
   const awaitRef = useRef(0);
@@ -88,10 +79,13 @@ export function FloatingAssistant({ route }: { route: string }) {
   const [consent, setConsent] = useState(() => { try { return sessionStorage.getItem(CONSENT_KEY) === "si"; } catch { return false; } });
   const [hint, setHint] = useState(() => { try { return sessionStorage.getItem("neurovoice_hint") === "no"; } catch { return false; } });
   const dismissHint = () => { setHint(true); try { sessionStorage.setItem("neurovoice_hint", "no"); } catch { /* opcional */ } };
-  const recRef = useRef<Rec | null>(null);
+  const recRef = useRef<SttSession | null>(null);
+  const ttsRef = useRef<TtsHandle | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  const Ctor = getRec();
-  const tts = typeof window !== "undefined" && "speechSynthesis" in window;
+  const stt = voice.getStt();                 // el núcleo solo conoce las interfaces SttProvider / TtsProvider (ver assistant/voice)
+  const sttOk = stt.available();
+  const ttsP = voice.getTts();
+  const tts = ttsP.available();
   const ctx = moduleFromRoute(route);
   const langOk = LANGS.find((l) => l.code === lang)?.ok ?? false;
 
@@ -104,7 +98,7 @@ export function FloatingAssistant({ route }: { route: string }) {
   };
   const finishOk = () => { if (okPendingRef.current) { okPendingRef.current = false; flash("ok"); } };
 
-  useEffect(() => () => { recRef.current?.abort(); window.clearTimeout(outcomeTimer.current); if (tts) window.speechSynthesis.cancel(); }, [tts]);
+  useEffect(() => () => { recRef.current?.abort(); window.clearTimeout(outcomeTimer.current); ttsRef.current?.cancel(); }, []);
   useEffect(() => {   // reloj solo mientras se espera al servidor: distingue "interpretando" de "consultando modelos"
     if (state !== "procesando") return;
     const id = window.setInterval(() => setNow(Date.now()), 300);
@@ -141,27 +135,25 @@ export function FloatingAssistant({ route }: { route: string }) {
   /** Corta la voz en curso sin que su callback de fin pise el estado actual. */
   function silence() {
     speechRef.current++;
-    if (tts) window.speechSynthesis.cancel();
+    ttsRef.current?.cancel(); ttsRef.current = null;
     speakingRef.current = false;
   }
 
   function speak(content: string, after: State = "inactivo") {
     if (!tts || !voiceOn || !langOk) { setState(after); finishOk(); return; }
     const sid = ++speechRef.current;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(content);
-    u.lang = lang; u.volume = volume;
-    u.onboundary = () => { levelRef.current = 1; };
     speakingRef.current = true;
     contRef.current?.abort();                     // no escucharse a sí mismo
-    const done = () => { if (sid !== speechRef.current) return; speakingRef.current = false; setState(after); finishOk(); startRef.current?.(); };
-    u.onend = done; u.onerror = done;
+    const done = () => { if (sid !== speechRef.current) return; speakingRef.current = false; ttsRef.current = null; setState(after); finishOk(); startRef.current?.(); };
     setState("respondiendo");
-    window.speechSynthesis.speak(u);
+    try {
+      ttsRef.current = ttsP.speak(content, { lang, volume }, { onBoundary: () => { levelRef.current = 1; }, onEnd: done });
+    } catch { done(); }                           // si el proveedor falla al arrancar, no se queda «respondiendo»
   }
 
   function handle(r: AgentOut) {
     if (r.conversation_id) setConvId(r.conversation_id);
+    setFiles(r.accion?.tipo === "descargar" ? r.accion.archivos ?? [] : []);
     if (r.estado === "CANCELLED") flash("interrumpido");
     else if (r.estado === "FAILED" || r.ok === false) flash("error");
     else if (!r.pendiente) okPendingRef.current = true;     // "completado" se muestra cuando termina de hablar
@@ -188,6 +180,16 @@ export function FloatingAssistant({ route }: { route: string }) {
     } catch (e) {
       if (req === reqRef.current) { setError((e as Error).message); setState("inactivo"); flash("error"); }
     } finally { if (req === reqRef.current) setExecuting(false); }
+  }
+
+  /** Descarga con la sesión del usuario; solo ocurre cuando la persona pulsa el botón. */
+  async function download(f: DownloadFile) {
+    try {
+      const url = await apiBlobUrl(f.ruta);
+      const a = document.createElement("a");
+      a.href = url; a.download = f.nombre; document.body.appendChild(a); a.click(); a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) { setError((e as Error).message); }
   }
 
   /** Corta lo que este pasando: voz, escucha y espera. La respuesta que llegue despues se descarta. */
@@ -239,36 +241,33 @@ export function FloatingAssistant({ route }: { route: string }) {
 
   useEffect(() => {
     try { sessionStorage.setItem("neurovoice_always", always ? "si" : "no"); } catch { /* opcional */ }
-    if (!always || !consent || !Ctor || !langOk) { startRef.current = null; return; }
+    if (!always || !consent || !sttOk || !langOk) { startRef.current = null; return; }
     let stopped = false;
     const start = () => {
       if (stopped || speakingRef.current || contRef.current) return;
-      const rec = new Ctor();
-      rec.lang = lang; rec.continuous = true; rec.interimResults = false;
-      rec.onresult = (e) => {
-        for (let i = e.resultIndex; i < e.results.length; i++) {
-          const r = e.results[i];
-          if (r.isFinal) heardRef.current(r[0].transcript);
-        }
-      };
-      rec.onerror = (e) => { if (e.error === "not-allowed") { setError("Permiso de micrófono denegado."); setAlways(false); } };
-      rec.onend = () => { contRef.current = null; if (!stopped) window.setTimeout(start, 500); };
-      contRef.current = rec;
-      try { rec.start(); } catch { contRef.current = null; }
+      try {
+        contRef.current = stt.start({ lang, continuous: true }, {
+          onFinal: (t) => heardRef.current(t),
+          onError: (code) => { if (code === "not-allowed") { setError("Permiso de micrófono denegado."); setAlways(false); } },
+          onEnd: () => { contRef.current = null; if (!stopped) window.setTimeout(start, 500); },
+        });
+      } catch { contRef.current = null; }
     };
     startRef.current = start;
     start();
     return () => { stopped = true; startRef.current = null; contRef.current?.abort(); contRef.current = null; };
-  }, [always, consent, Ctor, langOk, lang]);
+  }, [always, consent, stt, sttOk, langOk, lang]);
 
   function listen() {
-    if (!Ctor || !consent || !langOk) return;
-    const rec = new Ctor();
-    rec.lang = lang; rec.interimResults = false; rec.continuous = false;
-    rec.onresult = (e) => { const t = Array.from(e.results).map((r) => r[0].transcript).join(" "); ask(t); };
-    rec.onerror = (e) => { setError(e.error === "not-allowed" ? "Permiso de micrófono denegado." : `Reconocimiento: ${e.error}`); setState("inactivo"); };
-    rec.onend = () => setState((s) => (s === "escuchando" ? "inactivo" : s));
-    recRef.current = rec; setState("escuchando"); rec.start();
+    if (!sttOk || !consent || !langOk) return;
+    try {
+      recRef.current = stt.start({ lang, continuous: false }, {
+        onFinal: (t) => { void ask(t); },
+        onError: (code) => { setError(code === "not-allowed" ? "Permiso de micrófono denegado." : `Reconocimiento: ${code}`); setState("inactivo"); },
+        onEnd: () => setState((st) => (st === "escuchando" ? "inactivo" : st)),
+      });
+      setState("escuchando");
+    } catch (e) { setError((e as Error).message); setState("inactivo"); }
   }
 
   function giveConsent() {
@@ -305,6 +304,11 @@ export function FloatingAssistant({ route }: { route: string }) {
               title="Esfera del asistente (clic o Enter: hablar o interrumpir)" />
             <div className="stage-status" aria-live="polite">{SPHERE_LABEL[sphere]}{ctx ? ` · contexto: ${ctx}` : ""}</div>
             {lastBot && <div className="stage-reply">{lastBot.content}</div>}
+            {files.length > 0 && (
+              <div className="row" role="group" aria-label="Archivos listos para descargar" style={{ flexWrap: "wrap", gap: 6 }}>
+                {files.map((f) => <button key={f.ruta} className="btn btn-ghost" onClick={() => download(f)}>{f.etiqueta}</button>)}
+              </div>
+            )}
             {pending && (
               <div className="agent-confirm" role="group" aria-label="Confirmar acción">
                 <button className="btn" onClick={() => decide(true)}>Confirmar</button>
@@ -316,11 +320,11 @@ export function FloatingAssistant({ route }: { route: string }) {
             <form className="row" onSubmit={submit} style={{ flexWrap: "nowrap", width: "100%" }}>
               <input aria-label="Escriba su consulta" value={text} onChange={(e) => setText(e.target.value)} placeholder="Escriba su consulta…" style={{ flex: 1, minWidth: 0 }} />
               <button className="btn btn-icon" disabled={!text.trim() || state === "procesando"} aria-label="Enviar"><Icon name="send" /></button>
-              <button type="button" className="btn btn-icon btn-green" onClick={listen} disabled={!Ctor || !consent || !langOk || state !== "inactivo" || always}
-                aria-label="Hablar" data-tip={!Ctor ? "Su navegador no tiene reconocimiento de voz" : !consent ? "Primero autorice el micrófono" : "Hablar"}><Icon name="mic" /></button>
+              <button type="button" className="btn btn-icon btn-green" onClick={listen} disabled={!sttOk || !consent || !langOk || state !== "inactivo" || always}
+                aria-label="Hablar" data-tip={!sttOk ? "Su navegador no tiene reconocimiento de voz" : !consent ? "Primero autorice el micrófono" : "Hablar"}><Icon name="mic" /></button>
               {busy && <button type="button" className="btn btn-ghost" onClick={interrupt} title="Detiene la voz, la escucha o la espera">Detener</button>}
             </form>
-            {!consent && Ctor && (
+            {!consent && sttOk && (
               <div className="notice notice-info small">El reconocimiento de voz del navegador envía el audio a Google. ¿Lo autoriza para esta sesión?
                 {" "}<button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={giveConsent}>Autorizar micrófono</button></div>
             )}
@@ -370,6 +374,11 @@ export function FloatingAssistant({ route }: { route: string }) {
                 )}
               </div>
             ))}
+            {files.length > 0 && (
+              <div className="row" role="group" aria-label="Archivos listos para descargar" style={{ flexWrap: "wrap", gap: 6 }}>
+                {files.map((f) => <button key={f.ruta} className="btn btn-ghost" onClick={() => download(f)}>{f.etiqueta}</button>)}
+              </div>
+            )}
             {pending && (
               <div className="agent-confirm" role="group" aria-label="Confirmar acción">
                 <button className="btn" onClick={() => decide(true)}>Confirmar</button>
@@ -383,21 +392,21 @@ export function FloatingAssistant({ route }: { route: string }) {
             <form className="row" onSubmit={submit} style={{ flexWrap: "nowrap" }}>
               <input aria-label="Escriba su consulta" value={text} onChange={(e) => setText(e.target.value)} placeholder="Escriba su consulta…" style={{ flex: 1, minWidth: 0 }} />
               <button className="btn btn-icon" disabled={!text.trim() || state === "procesando"} aria-label="Enviar"><Icon name="send" /></button>
-              <button type="button" className="btn btn-icon btn-green" onClick={listen} disabled={!Ctor || !consent || !langOk || state !== "inactivo" || always}
-                aria-label="Hablar" data-tip={!Ctor ? "Su navegador no tiene reconocimiento de voz" : !consent ? "Primero autorice el micrófono" : "Hablar"}><Icon name="mic" /></button>
+              <button type="button" className="btn btn-icon btn-green" onClick={listen} disabled={!sttOk || !consent || !langOk || state !== "inactivo" || always}
+                aria-label="Hablar" data-tip={!sttOk ? "Su navegador no tiene reconocimiento de voz" : !consent ? "Primero autorice el micrófono" : "Hablar"}><Icon name="mic" /></button>
             </form>
-            {!consent && Ctor && (
+            {!consent && sttOk && (
               <div className="notice notice-info small">El reconocimiento de voz del navegador envía el audio a Google. ¿Lo autoriza para esta sesión?
                 {" "}<button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={giveConsent}>Autorizar micrófono</button></div>
             )}
-            {consent && Ctor && (
+            {consent && sttOk && (
               <label className="switch small" title="Escucha mientras esta pestaña está abierta y solo actúa cuando oye «NEURO». El audio lo procesa el reconocedor del navegador.">
                 <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} />
                 Escucha activa: diga «NEURO, …» {always && <span className="always-dot" aria-label="escuchando" />}{awake && <strong> · le escucho</strong>}
               </label>
             )}
             <div className="row" style={{ justifyContent: "space-between" }}>
-              <label className="switch"><input type="checkbox" checked={voiceOn} onChange={(e) => { setVoiceOn(e.target.checked); if (!e.target.checked && tts) window.speechSynthesis.cancel(); }} /> Voz</label>
+              <label className="switch"><input type="checkbox" checked={voiceOn} onChange={(e) => { setVoiceOn(e.target.checked); if (!e.target.checked) ttsRef.current?.cancel(); }} /> Voz</label>
               <label className="row small" style={{ gap: 6 }}><Icon name={voiceOn ? "volume" : "mute"} size={16} />
                 <input type="range" min={0} max={1} step={0.05} value={volume} onChange={(e) => setVolume(Number(e.target.value))} aria-label="Volumen" style={{ width: 80 }} /></label>
               <select aria-label="Idioma de voz" value={lang} onChange={(e) => setLang(e.target.value)} style={{ maxWidth: 170, padding: "4px 8px" }}>

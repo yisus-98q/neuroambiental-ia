@@ -148,14 +148,30 @@ Plan completo (fases B–I, 14 herramientas, riesgos y pruebas) en la nota de Ob
   «sí, hazlo» → ejecuta el motor real → el asistente se minimiza y NEUROSIM carga el resultado A/B/C en 3D con el
   formulario coincidente. Se corrigió un fallo PREVIO de NeurosimLab: el reloj de la animación podía dar `dt` negativo en
   el primer fotograma y `frames[-1]` rompía la página (pantalla en blanco); ahora `dt ≥ 0` y el índice está acotado.
-  Faltan de las 14 herramientas: explain_platform, explain_module, get_coordinates, get_territory_data,
-  get_risk_assessment, get_prevention_measures, generate_technical_report, export_simulation.
+  Las 14 herramientas pedidas existen ya (ver F y G): explain_platform, explain_module, get_project_status (= resumen_sistema /
+  estado_modulos), get_territory_data, get_coordinates, get_risk_assessment, create_simulation (= simulacion_preparar),
+  run_simulation (= simulacion_ejecutar), compare_scenarios (A/B/C), get_simulation_results (= simulacion_resultados),
+  get_prevention_measures, generate_technical_report, export_simulation, inspect_vulnerable_area (= explicar_vulnerabilidad).
 - [x] F — Explicaciones (`neurovoice/knowledge_tools.py`): `explain_platform` (AGENTS.md + conteos reales del registro
   + algoritmos reales del entrenador) y `explain_module` (descriptor de NEUROCORE: descripción, entradas, salidas,
   capacidades implementadas, dependencias, pendiente y limitaciones; fuente citada). Si el módulo no existe, pregunta.
   Pruebas: `tests/backend/test_conocimiento.py` (5). Precisión de intenciones en frases no vistas: **23/23** con 32 herramientas.
-- [ ] G — Geoespacial, matriz de riesgo, informes · [ ] H — Interfaces STT/TTS y
-  evaluación (voz definitiva al final) · [ ] I — Validación integrada.
+- [x] G — Geoespacial, riesgo e informes. `neurovoice/geo_tools.py`: `get_coordinates` (lat/lon en WGS84; altitud y pendiente del DEM
+  cargado que cubra el punto, con el tamaño de celda; dice cuándo no hay DEM y que no hay capa de ríos) y `get_territory_data`.
+  `neurosim/report.py` + `neurovoice/report_tools.py`: `get_risk_assessment` (matriz de 5 dimensiones; amenaza, exposición,
+  vulnerabilidad y riesgo se distinguen; **lo económico, social-servicios y ambiental figuran como «no disponible» con el motivo**,
+  nunca como cifra), `get_prevention_measures`, `generate_technical_report` (20 secciones + anexo, Markdown) y `export_simulation`
+  (CSV de viviendas y JSON trazable). Endpoints `GET /api/neurosim/asistente/{informe,exportar}`; descarga solo al pulsar el botón.
+  Fallo detectado por una prueba y corregido: la regex de coordenadas perdía el signo (latitud −9,53 se leía +9,53).
+  Pruebas: `test_geo.py` (7), `test_informe.py` (8). **Límite honesto**: el terreno de NEUROSIM es sintético; el punto con
+  coordenadas reales no se vincula a él (el informe lo dice). Sin datos de costos no hay economía.
+- [x] H — Arquitectura de voz intercambiable: `frontend/src/components/assistant/voice/{types,registry,webSpeech,index}.ts` (+ `VoiceCompare.tsx`
+  en NEUROVOICE). El núcleo solo usa `SttProvider`/`TtsProvider`; añadir Vosk/Whisper/Piper = implementar la interfaz y registrarla.
+  Pruebas: `frontend/tests/voiceProviders.test.ts` (8, con reconocedor/sintetizador simulados). Evaluación de alternativas, licencias
+  (Piper: verificar GPL, el proyecto la prohíbe) y requisitos en `docs/VOZ_EVALUACION_PROVEEDORES.md`. Verificado en Chrome: TTS por proveedor,
+  interrupción, panel comparativo (latencia medida 282 ms con una voz local). **No verificado: el micrófono real (STT)** ni la precisión en
+  español peruano. **La voz definitiva queda pendiente**, como se pidió.
+- [~] I — Validación integrada: ver `docs/ASISTENTE_VALIDACION.md` (criterios de aceptación con evidencia y huecos).
 - Sin LLM autorizado: la conversación es por intenciones y preguntas de aclaración, no libre.
 - La otra laptop tiene **16 GB (perfil estándar)**: campañas de hasta 200 experimentos y 10 semillas.
 
