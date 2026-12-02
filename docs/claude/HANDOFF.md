@@ -1,6 +1,6 @@
 # HANDOFF — NEUROAMBIENTAL IA
 
-Última actualización: 2026-12-01 · Rama: `feature/simulacion-territorial` (local, sin publicar) · Base: master 781341e
+Última actualización: 2026-12-02 · Rama de trabajo: `integracion/asistente` (local, sin publicar) = `feature/simulacion-territorial` + `feature/redes-voz` · Base: master 781341e
 
 ## Objetivo actual
 Evolucionar el proyecto hacia un sistema integrado de inteligencia territorial predictiva: IA (con validación
@@ -116,6 +116,19 @@ Fase 4 (código):
   aluvión: A 21 hogares atrapados, 21/60 niños a salvo → B 0 atrapados, 38/60 → C además daño severo 30 → 18.
   Efecto secundario honesto en lluvia: la reforestación frena el agua y una vivienda pasa a daño leve en C.
 - Suite del backend: **317 pruebas, todas pasan**. `npm run build` sin errores. Sin revisión visual todavía.
+
+## Ampliación: asistente con esfera 3D, voz y agente (plan aprobado 2026-12-02)
+Plan completo (fases B–I, 14 herramientas, riesgos y pruebas) en la nota de Obsidian «Plan - Esfera 3D, voz y agente».
+- [x] Fase 0 — Integración: `integracion/asistente` fusiona `feature/redes-voz` (redes con parámetros ajustables en
+  `neurotraining/deepnet.py` con PyTorch opcional; asistente con conversación persistente de 20 mensajes, «repite»,
+  memoria de 30 notas; esfera CSS `VoiceSphere`) con NEUROSIM. Fusión sin conflictos. Suite: **331 pruebas OK, 1 omitida**.
+  `npm run build` sin errores.
+- [ ] Fase B — Esfera 3D (Three.js, 9 estados reales; la esfera CSS queda de respaldo) · [ ] C — Chat y contexto de
+  simulación/territorio · [ ] D — 14 herramientas reales + slot-filling · [ ] E — Simulaciones por conversación ·
+  [ ] F — Explicaciones desde `docs/` · [ ] G — Geoespacial, matriz de riesgo, informes · [ ] H — Interfaces STT/TTS y
+  evaluación (voz definitiva al final) · [ ] I — Validación integrada.
+- Sin LLM autorizado: la conversación es por intenciones y preguntas de aclaración, no libre.
+- La otra laptop tiene **16 GB (perfil estándar)**: campañas de hasta 200 experimentos y 10 semillas.
 
 ## Próximos pasos
 1. Revisión visual de `#/neurosim` por el responsable (servidor con el `.bat`; simular requiere rol analista).
