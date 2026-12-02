@@ -80,7 +80,27 @@ def agent(body: ChatIn, user: User = Depends(get_current_user), db: Session = De
     Consultar y navegar se ejecuta al momento; lo que modifica algo espera confirmación."""
     from app.modules.neurovoice import orchestrator
 
-    return orchestrator.run(db, user, body.message)
+    # Conversación persistente: el agente recuerda los últimos mensajes y el módulo del que se hablaba.
+    if body.conversation_id:
+        conv = _own(db, body.conversation_id, user)
+    else:
+        conv = Conversation(user_id=user.id, title=body.message[:80])
+        db.add(conv)
+        db.flush()
+    past = list(conv.messages or [])[-orchestrator.CONTEXT_TURNS:]
+    history = [{"role": m.role, "content": m.content} for m in past]
+    last = next((m.meta.get("module_key") for m in reversed(past) if m.role == "asistente" and m.meta), None)
+    if (not last or body.context_module == "simulator") and body.context_module and registry.get(body.context_module):
+        last = body.context_module
+    out = orchestrator.run(db, user, body.message, history=history, last_module=last)
+    module = next((s.get("modulo") for s in out["pasos"] if s.get("modulo")), None) or last
+    db.add(ConversationMessage(conversation_id=conv.id, role="usuario", content=body.message))
+    db.add(ConversationMessage(conversation_id=conv.id, role="asistente", content=out["reply"][:4000],
+                               meta={"module_key": module, "ejecucion_id": out["ejecucion_id"],
+                                     "herramientas": [s["herramienta"] for s in out["pasos"]]}))
+    db.commit()
+    out["conversation_id"] = conv.id
+    return out
 
 
 @router.post("/agent/confirm")

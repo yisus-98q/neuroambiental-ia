@@ -528,6 +528,7 @@ TOOLS["estado_campanas"] = Tool("estado_campanas", "Progreso de las campañas de
 # ───────────── NEURO MEMORY (memoria de proyecto por usuario) ─────────────
 _SECRET_LIKE = re.compile(r"(sb_secret_|sk-[a-z0-9]|api[_ ]?key|contrase|password|clave secreta|token|eyJhbGci)", re.I)
 MEMORY_MAX = 200
+MEMORY_RECALL = 30        # notas que se leen al consultar la memoria
 
 
 def _recordar_args(text: str) -> dict:
@@ -547,16 +548,16 @@ def _recordar(db: Session, user: User, a: dict) -> Result:
         return Result(f"La memoria tiene el máximo de {MEMORY_MAX} notas. Pídame que olvide alguna.")
     db.add(AgentMemory(user_id=user.id, text=texto, origin="agente"))
     db.commit()
-    return Result(f"Lo recordaré: «{texto[:120]}».")
+    return Result(f"Lo recordaré: «{texto[:200]}».")
 
 
 def _memoria(db: Session, user: User, a: dict) -> Result:
     from app.models.agent_memory import AgentMemory
     rows = db.scalars(select(AgentMemory).where(AgentMemory.user_id == user.id)
-                      .order_by(AgentMemory.created_at.desc()).limit(10)).all()
+                      .order_by(AgentMemory.created_at.desc()).limit(MEMORY_RECALL)).all()
     if not rows:
         return Result("No tengo nada guardado en su memoria de proyecto.")
-    return Result("Recuerdo: " + "; ".join(f"«{r.text[:100]}»" for r in rows) + ".", data={"n": len(rows)})
+    return Result("Recuerdo: " + "; ".join(f"«{r.text[:300]}»" for r in rows) + ".", data={"n": len(rows)})
 
 
 def _olvidar_args(text: str) -> dict:

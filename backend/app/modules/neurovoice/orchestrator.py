@@ -22,11 +22,16 @@ from app.modules.neurovoice.providers import active_provider
 
 MAX_STEPS = 4
 PENDING_TTL_S = 120
+CONTEXT_TURNS = 20          # mensajes anteriores de la conversación que el agente tiene en cuenta
+SHORT_FOLLOWUP_WORDS = 8    # una frase corta que no se entiende sola se interpreta con la orden anterior
 STATES = ("IDLE", "LISTENING", "INTERPRETING", "PLANNING", "WAITING_CONFIRMATION", "EXECUTING", "OBSERVING",
           "RETRYING", "COMPLETED", "FAILED", "CANCELLED")
 
 _SPLIT = re.compile(r"\s*(?:;|\.\s+(?:luego|despues|después|tambien|también)\s*,?|,?\s+y\s+(?:luego|despues|después|tambien|también|ademas|además)\s*,?|,\s*(?:luego|despues|después)\s*,?)\s*", re.I)
 _WAKE = re.compile(r"^\s*(?:neuro(?:voice)?|oye neuro|hey neuro)\s*[,:]?\s*", re.I)
+
+_REPEAT = re.compile(r"^(?:y\s+)?(?:repite(?:lo)?|repítelo|otra vez|de nuevo|lo mismo|vuelve a hacerlo|hazlo (?:otra vez|de nuevo))"
+                     r"(?![a-záéíóúñ])", re.I)
 
 _PENDING: dict[str, dict] = {}
 _LOCK = threading.Lock()
@@ -38,10 +43,27 @@ def split_tasks(text: str) -> list[str]:
     return parts[:MAX_STEPS] or [text]
 
 
-def _step(n: int, texto: str) -> dict:
+def _step(n: int, texto: str, previous: str | None = None) -> dict:
     intent, conf, top = active_provider().interpret(texto)
+    if previous and conf < ag.CONFIDENCE_MIN and len(texto.split()) <= SHORT_FOLLOWUP_WORDS:
+        # Seguimiento corto («¿y eso?», «más detalle»): se interpreta junto a la orden anterior si así se entiende mejor.
+        texto2 = f"{previous} {texto}"
+        i2, c2, t2 = active_provider().interpret(texto2)
+        if c2 >= ag.CONFIDENCE_MIN and c2 > conf:
+            intent, conf, top, texto = i2, c2, t2, texto2
     return {"n": n, "texto": texto, "intencion": intent, "confianza": round(conf, 3), "alternativas": top,
             "herramienta": intent, "estado": "PLANNED", "respuesta": None}
+
+
+def resolve_followup(text: str, history: list[dict] | None) -> tuple[str, str | None]:
+    """Devuelve (orden efectiva, orden anterior del usuario). «Repite» reejecuta la última orden real: pasa de nuevo
+    por permisos y confirmación, así que repetir nunca se salta ninguna comprobación."""
+    users = [m["content"] for m in (history or [])[-CONTEXT_TURNS:] if m.get("role") == "usuario"
+             and not _REPEAT.match(_WAKE.sub("", m["content"]).strip())]
+    previous = users[-1] if users else None
+    if previous and _REPEAT.match(_WAKE.sub("", text).strip()):
+        return previous, None
+    return text, previous
 
 
 def _run_tool(db: Session, user: User, step: dict, args: dict) -> None:
@@ -57,7 +79,8 @@ def _run_tool(db: Session, user: User, step: dict, args: dict) -> None:
     step["ms"] = round((time.perf_counter() - t0) * 1000, 1)
 
 
-def _advance(db: Session, user: User, steps: list[dict], start: int) -> tuple[str, dict | None]:
+def _advance(db: Session, user: User, steps: list[dict], start: int,
+             last_module: str | None = None) -> tuple[str, dict | None]:
     """Ejecuta pasos desde `start`. Se detiene en el primero que requiere confirmación."""
     from app.modules.neurovoice.service import build_reply
     from app.neurocore.registry import registry
@@ -67,8 +90,9 @@ def _advance(db: Session, user: User, steps: list[dict], start: int) -> tuple[st
             continue
         tool = ag.TOOLS.get(s["herramienta"])
         if s["confianza"] < ag.CONFIDENCE_MIN or tool is None or tool.run is None:
-            reply, _ = build_reply(db, s["texto"], registry)   # pregunta de conocimiento: asistente de consultas
-            s.update(estado="COMPLETED", herramienta="consulta_general", respuesta=reply, delegado=True)
+            reply, it = build_reply(db, s["texto"], registry, last_module=last_module)   # pregunta de conocimiento
+            s.update(estado="COMPLETED", herramienta="consulta_general", respuesta=reply, delegado=True,
+                     modulo=it.module_key)
             continue
         if not ag.allowed(user, tool):
             s.update(estado="DENIED", respuesta=f"Sin permiso para «{tool.description.lower()}»: requiere el rol {tool.min_role}.")
@@ -112,11 +136,12 @@ def _save(db: Session, ex: AgentExecution, steps: list[dict], state: str, t0: fl
     db.commit()
 
 
-def run(db: Session, user: User, text: str) -> dict:
+def run(db: Session, user: User, text: str, history: list[dict] | None = None, last_module: str | None = None) -> dict:
     t0 = time.perf_counter()
-    steps = [_step(i + 1, t) for i, t in enumerate(split_tasks(text))]
+    text, previous = resolve_followup(text, history)
+    steps = [_step(i + 1, t, previous) for i, t in enumerate(split_tasks(text))]
     ex = AgentExecution(user_id=user.id, request=text[:2000], provider=active_provider().key, state="PLANNING")
-    state, pending = _advance(db, user, steps, 0)
+    state, pending = _advance(db, user, steps, 0, last_module)
     _save(db, ex, steps, state, t0)
     if pending:
         with _LOCK:
