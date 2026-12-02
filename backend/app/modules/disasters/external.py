@@ -159,6 +159,11 @@ def evaluate_zone(models, stack_b, lito_b, arr_b, bbox_b, fc_b, group, lito_clas
     return res
 
 
+def _d(v) -> str:
+    """Número con coma decimal (convención del proyecto en textos para personas)."""
+    return f"{float(v):.2f}".replace(".", ",")
+
+
 def decide(group_res: dict, name: str, n_events: int) -> dict:
     """Estado según los criterios PRERREGISTRADOS (§7 del protocolo), en la variante franja."""
     f = (group_res.get("franja") or {}).get(name)
@@ -166,19 +171,19 @@ def decide(group_res: dict, name: str, n_events: int) -> dict:
         return {"estado": "VALIDACIÓN INSUFICIENTE", "motivo": f"{n_events} eventos externos (< {MIN_EVENTS_STATUS})"}
     ic = f.get("auc_ic95_bloques")
     if not ic or ic[1] - ic[0] > 0.30:
-        return {"estado": "VALIDACIÓN INSUFICIENTE", "motivo": f"IC 95 % no calculable o demasiado ancho ({ic})"}
+        return {"estado": "VALIDACIÓN INSUFICIENTE", "motivo": f"IC 95 % no calculable o demasiado ancho ({ic and [_d(x) for x in ic]})"}
     auc = f["auc_sorteos"]["media"]
     if auc < 0.60 or ic[0] < 0.50:
-        return {"estado": "NO VALIDADO", "motivo": f"AUC externo {auc:.2f}, IC95 inferior {ic[0]:.2f}"}
+        return {"estado": "NO VALIDADO", "motivo": f"AUC externo {_d(auc)}, IC95 inferior {_d(ic[0])}"}
     ref = group_res["franja"]["R1-solo_elevacion"]["auc_sorteos"]["media"]
     circ = name.startswith("M3-") and not (group_res["franja"].get("M3s-sin_Sedimento", {}).get("auc_sorteos", {})
                                           .get("media", 0) >= 0.70)
     ok = (auc >= 0.70 and ic[0] >= 0.60 and auc - ref >= 0.05 and f["auc_sorteos"]["sd"] <= 0.03 and not circ)
     if ok:
         return {"estado": "VALIDACIÓN EXTERNA PROMETEDORA",
-                "motivo": f"AUC {auc:.2f}, IC95 {ic[0]:.2f}–{ic[1]:.2f}, +{auc - ref:.2f} sobre solo elevación",
+                "motivo": f"AUC {_d(auc)}, IC95 {_d(ic[0])}–{_d(ic[1])}, +{_d(auc - ref)} sobre solo elevación",
                 "nota": "No es «validado»: falta una segunda zona independiente y dos aprobaciones humanas."}
-    return {"estado": "EXPERIMENTAL", "motivo": f"AUC {auc:.2f}, IC95 {ic[0]:.2f}–{ic[1]:.2f}, solo elevación {ref:.2f}"
+    return {"estado": "EXPERIMENTAL", "motivo": f"AUC {_d(auc)}, IC95 {_d(ic[0])}–{_d(ic[1])}, solo elevación {_d(ref)}"
             + ("; posible circularidad (depende de «Sedimento»)" if circ else "")}
 
 
