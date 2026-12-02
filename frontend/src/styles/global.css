@@ -689,4 +689,10 @@ canvas { border-radius: inherit; }
 .voice-orb .vsphere { margin: 0; }
 .assistant-head .vsphere { margin-right: 10px; }
 .assistant-head-title { display: flex; align-items: center; }
-@media (prefers-reduced-motion: reduce) { .vs-core, .vs-core::after, .vs-ring { animation: none !important; } }
+/* Sin movimiento (preferencia del sistema): el estado se distingue por anillo y brillo estáticos, no por animación */
+@media (prefers-reduced-motion: reduce) {
+  .vs-core, .vs-core::after, .vs-ring { animation: none !important; }
+  .vs-escuchando .vs-ring { opacity: .75; transform: scale(1.28); }
+  .vs-procesando .vs-ring { opacity: .75; transform: scale(1.2); border-style: dashed; }
+  .vs-respondiendo .vs-core { box-shadow: 0 0 28px rgba(143,224,176,.95), inset -5px -7px 12px rgba(0,0,0,.35), inset 3px 3px 8px rgba(255,255,255,.4); }
+}
