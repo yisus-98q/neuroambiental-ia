@@ -30,7 +30,7 @@ WRITE_FOR_READER = {
     # Modo Analítica e Investigación: el lector puede pedirlo, pero el servidor lo rechaza con 403 por su rol.
     ("POST", "/api/lab/settings"),
     # Agente NEUROVOICE: cualquier usuario puede pedir; cada herramienta verifica su rol en el servidor.
-    ("POST", "/api/neurovoice/agent"), ("POST", "/api/neurovoice/agent/confirm"),
+    ("POST", "/api/neurovoice/agent"), ("POST", "/api/neurovoice/agent/confirm"), ("POST", "/api/neurovoice/tts"),   # sintetizar voz no modifica nada
     # Memoria de proyecto: cada usuario borra solo sus propias notas.
     ("POST", "/api/neurovoice/agent/memory/{memory_id}/delete"),
     # Audio de Voice Notes: solo el dueño de la nota (otros reciben 404).
