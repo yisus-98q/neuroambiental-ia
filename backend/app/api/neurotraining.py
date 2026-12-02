@@ -29,7 +29,9 @@ class TrainIn(BaseModel):
     task: Literal["clasificacion", "regresion"]
     target: str = Field(min_length=1, max_length=128)
     features: list[str] = Field(min_length=1, max_length=MAX_FEATURES)
-    algorithm: Literal["random_forest", "regresion_logistica", "ridge", "hist_gradient_boosting", "mlp"]
+    algorithm: Literal["random_forest", "regresion_logistica", "ridge", "hist_gradient_boosting", "mlp",
+                       "red_profunda"]
+    parametros: dict = Field(default_factory=dict)   # solo redes (mlp, red_profunda); se validan con rangos
     seed: int = Field(default=42, ge=0, le=1_000_000)
     split: Literal["aleatorio", "espacial"] = "aleatorio"
     blocks: int = Field(default=4, ge=2, le=10)
@@ -93,7 +95,7 @@ def train(model_id: str, body: TrainIn, user: User = Depends(require_role("anali
     return _handle(lambda: service.train_model(db, user, model, dataset_id=body.dataset_record_id, task=body.task,
                                                target=body.target, features=body.features,
                                                algorithm=body.algorithm, seed=body.seed, split=body.split,
-                                               blocks=body.blocks))
+                                               blocks=body.blocks, params=body.parametros))
 
 
 @router.post("/models/{model_id}/validate", response_model=AIModelOut)

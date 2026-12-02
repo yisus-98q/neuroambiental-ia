@@ -20,6 +20,38 @@ const ALGOS: Record<string, string[]> = {
   clasificacion: ["random_forest", "regresion_logistica", "hist_gradient_boosting", "mlp"],
   regresion: ["random_forest", "ridge", "hist_gradient_boosting", "mlp"],
 };
+type NNField = { k: string; label: string; kind: "text" | "num" | "bool" | "sel"; opts?: string[]; ph?: string };
+const CAPAS: NNField = { k: "capas", label: "Capas (neuronas, separadas por coma)", kind: "text", ph: "64, 32" };
+const NN_FIELDS: Record<string, NNField[]> = {
+  mlp: [CAPAS, { k: "activacion", label: "Activación", kind: "sel", opts: ["relu", "tanh", "logistic"] },
+    { k: "solver", label: "Optimizador", kind: "sel", opts: ["adam", "sgd", "lbfgs"] },
+    { k: "tasa_aprendizaje", label: "Tasa de aprendizaje", kind: "num", ph: "0.001" },
+    { k: "alpha", label: "Regularización L2 (alpha)", kind: "num", ph: "0.0001" },
+    { k: "max_iter", label: "Iteraciones máx.", kind: "num", ph: "500" }, { k: "batch", label: "Tamaño de lote", kind: "num", ph: "200" },
+    { k: "paciencia", label: "Paciencia (parada temprana)", kind: "num", ph: "10" },
+    { k: "early_stopping", label: "Parada temprana", kind: "bool" }],
+  red_profunda: [CAPAS, { k: "activacion", label: "Activación", kind: "sel", opts: ["relu", "tanh", "gelu", "silu", "leaky_relu"] },
+    { k: "optimizador", label: "Optimizador", kind: "sel", opts: ["adam", "adamw", "sgd", "rmsprop"] },
+    { k: "tasa_aprendizaje", label: "Tasa de aprendizaje", kind: "num", ph: "0.001" },
+    { k: "weight_decay", label: "Weight decay", kind: "num", ph: "0.0001" }, { k: "dropout", label: "Dropout (0–0,7)", kind: "num", ph: "0.1" },
+    { k: "epocas", label: "Épocas máx.", kind: "num", ph: "100" }, { k: "batch", label: "Tamaño de lote", kind: "num", ph: "64" },
+    { k: "paciencia", label: "Paciencia (parada temprana)", kind: "num", ph: "10" },
+    { k: "batchnorm", label: "Batch normalization", kind: "bool" }],
+};
+/** Convierte lo escrito en el formulario a {algoritmo: {parametro: valor}}; lo vacío se omite (valores por defecto). */
+function buildParams(algos: string[], pp: Record<string, Record<string, string>>) {
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const a of algos) {
+    for (const fd of NN_FIELDS[a] ?? []) {
+      const raw = pp[a]?.[fd.k];
+      if (raw === undefined || raw === "") continue;
+      const v = fd.kind === "bool" ? raw === "true" : fd.kind === "num" ? Number(raw.replace(",", "."))
+        : fd.k === "capas" ? raw.split(",").map((x) => Number(x.trim())) : raw;
+      (out[a] ??= {})[fd.k] = v;
+    }
+  }
+  return out;
+}
 const STATE_CLS: Record<string, string> = { completada: "badge-ok", ejecutando: "badge-partial", en_cola: "badge-partial",
   pausada: "badge-mid", cancelada: "badge-dev", borrador: "badge-dev" };
 
@@ -87,6 +119,10 @@ export function ExperimentManager() {
   const doms = useApi<{ clave: string; nombre: string; tarea: string; objetivo_ejemplo: string; variables_ejemplo: string[];
     divisiones: string[]; algoritmos: string[]; metrica: string; limitaciones: string }[]>("/api/lab/domains");
   const [dom, setDom] = useState("");
+  const alg = useApi<{ algoritmos: Record<string, string[]>; pytorch: boolean }>("/api/lab/algorithms");
+  const AL = alg.data?.algoritmos ?? ALGOS;
+  const [pp, setPp] = useState<Record<string, Record<string, string>>>({});
+  const setP = (a: string, k: string, v: string) => setPp({ ...pp, [a]: { ...pp[a], [k]: v } });
   const [f, setF] = useState({ nombre: "", dataset_id: "", tarea: "clasificacion", objetivo: "", variables: "",
     algoritmos: ["random_forest", "regresion_logistica"], divisiones: ["aleatorio", "espacial"], n_semillas: 3, ablacion: false });
   const [error, setError] = useState<string | null>(null);
@@ -97,7 +133,8 @@ export function ExperimentManager() {
   async function create(e: FormEvent) {
     e.preventDefault(); setError(null); setBusy(true);
     try {
-      const c = await post<Campaign>("/api/lab/campaigns", { ...f, dominio: dom || null, variables: f.variables.split(",").map((v) => v.trim()).filter(Boolean) });
+      const c = await post<Campaign>("/api/lab/campaigns", { ...f, dominio: dom || null, variables: f.variables.split(",").map((v) => v.trim()).filter(Boolean),
+        parametros: buildParams(f.algoritmos, pp) });
       setSel(c.id); list.reload();
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   }
@@ -126,13 +163,27 @@ export function ExperimentManager() {
               {csvs.data?.filter((r) => r.validation_status === "valido").map((r) => <option key={r.id} value={r.id}>{r.title || r.id.slice(0, 8)}{r.is_simulated ? " (SIMULADO)" : ""}</option>)}
             </select></div>
           <div className="grid grid-2">
-            <div className="field"><label htmlFor="c-t">Tarea</label><select id="c-t" value={f.tarea} onChange={(e) => setF({ ...f, tarea: e.target.value, algoritmos: [ALGOS[e.target.value][0]] })}>
+            <div className="field"><label htmlFor="c-t">Tarea</label><select id="c-t" value={f.tarea} onChange={(e) => setF({ ...f, tarea: e.target.value, algoritmos: [AL[e.target.value][0]] })}>
               <option value="clasificacion">Clasificación</option><option value="regresion">Regresión</option></select></div>
             <div className="field"><label htmlFor="c-o">Columna objetivo</label><input id="c-o" required value={f.objetivo} onChange={(e) => setF({ ...f, objetivo: e.target.value })} /></div>
           </div>
           <div className="field"><label htmlFor="c-v">Variables (separadas por coma)</label><input id="c-v" required value={f.variables} onChange={(e) => setF({ ...f, variables: e.target.value })} placeholder="pendiente, ndvi, precipitacion" /></div>
-          <div className="small"><strong>Algoritmos</strong><div className="row">{ALGOS[f.tarea].map((a) => (
-            <label key={a} className="small"><input type="checkbox" checked={f.algoritmos.includes(a)} onChange={() => toggle("algoritmos", a)} /> {a}</label>))}</div></div>
+          <div className="small"><strong>Algoritmos</strong><div className="row">{AL[f.tarea].map((a) => (
+            <label key={a} className="small"><input type="checkbox" checked={f.algoritmos.includes(a)} onChange={() => toggle("algoritmos", a)} /> {a}</label>))}</div>
+            {alg.data && !alg.data.pytorch && <p className="small muted" style={{ margin: 0 }}>«red_profunda» no está disponible: PyTorch no está instalado en este equipo.</p>}</div>
+          {f.algoritmos.filter((a) => NN_FIELDS[a]).map((a) => (
+            <details key={a} className="card" open><summary><strong>Parámetros de {a}</strong> <span className="small muted">(vacío = valor por defecto)</span></summary>
+              <div className="grid grid-2">{NN_FIELDS[a].map((fd) => (
+                <div className="field" key={fd.k}><label htmlFor={`p-${a}-${fd.k}`}>{fd.label}</label>
+                  {fd.kind === "sel" ? (
+                    <select id={`p-${a}-${fd.k}`} value={pp[a]?.[fd.k] ?? ""} onChange={(e) => setP(a, fd.k, e.target.value)}>
+                      <option value="">Por defecto</option>{fd.opts!.map((o) => <option key={o} value={o}>{o}</option>)}</select>
+                  ) : fd.kind === "bool" ? (
+                    <select id={`p-${a}-${fd.k}`} value={pp[a]?.[fd.k] ?? ""} onChange={(e) => setP(a, fd.k, e.target.value)}>
+                      <option value="">Por defecto</option><option value="true">Sí</option><option value="false">No</option></select>
+                  ) : (
+                    <input id={`p-${a}-${fd.k}`} placeholder={fd.ph} value={pp[a]?.[fd.k] ?? ""} onChange={(e) => setP(a, fd.k, e.target.value)} />
+                  )}</div>))}</div></details>))}
           <div className="small"><strong>Divisiones</strong><div className="row">{["aleatorio", "espacial"].map((s) => (
             <label key={s} className="small"><input type="checkbox" checked={f.divisiones.includes(s)} onChange={() => toggle("divisiones", s)} /> {s}</label>))}</div></div>
           <div className="grid grid-2">

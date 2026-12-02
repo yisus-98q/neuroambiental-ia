@@ -46,7 +46,7 @@ def _bump(version: str) -> str:
 
 def train_model(db: Session, user: User, model: AIModel, *, dataset_id: str, task: str, target: str,
                 features: list[str], algorithm: str, seed: int = 42, split: str = "aleatorio",
-                blocks: int = 4) -> AIModel:
+                blocks: int = 4, params: dict | None = None) -> AIModel:
     if model.status not in ("planificado", "entrenado"):
         raise ModelStateError(f"No se puede entrenar un modelo en estado «{model.status}».")
     dataset = _csv_record(db, dataset_id)
@@ -58,13 +58,13 @@ def train_model(db: Session, user: User, model: AIModel, *, dataset_id: str, tas
         run = Run(run_type="entrenamiento", module_key=model.module_key, model_id=model.id, status="en_proceso",
                   parameters={"dataset": dataset_id, "task": task, "target": target, "features": features,
                               "algorithm": algorithm, "trained_by": user.id, "seed": seed, "split": split,
-                              "blocks": blocks, "dataset_sha256": dataset.sha256})
+                              "blocks": blocks, "dataset_sha256": dataset.sha256, "params": params or {}})
         db.add(run)
         db.commit()
         try:
             ds = trainer.load_dataset(absolute_path(dataset).read_bytes(), target=target, features=features, task=task)
             fitted, metrics = trainer.train(ds, task=task, algorithm=algorithm, seed=seed, split=split,
-                                            blocks=blocks)
+                                            blocks=blocks, params=params)
             metrics["dataset_sha256"] = dataset.sha256
             model.version = _bump(model.version)
             path, rel = _artifact_path(model)
@@ -186,7 +186,8 @@ def reproduce(db: Session, user: User, model: AIModel) -> dict:
         ds = trainer.load_dataset(absolute_path(dataset).read_bytes(), target=p["target"], features=p["features"],
                                   task=p["task"])
         _, metrics = trainer.train(ds, task=p["task"], algorithm=p["algorithm"], seed=p.get("seed", 42),
-                                   split=p.get("split", "aleatorio"), blocks=p.get("blocks", 4))
+                                   split=p.get("split", "aleatorio"), blocks=p.get("blocks", 4),
+                                   params=p.get("params"))
     orig = model.metrics or {}
     diffs = {k: {"original": orig.get(k), "reproducido": metrics.get(k)} for k in REPRO_KEYS
              if k in orig or k in metrics}

@@ -154,6 +154,13 @@ def hardware_manager(_: User = Depends(research.require_research)) -> dict:
 
 
 # ───────────── Experiment Manager (NEURO AUTOEXPERIMENT ENGINE) ─────────────
+@router.get("/algorithms")
+def algorithms(_: User = Depends(research.require_research)) -> dict:
+    """Algoritmos realmente disponibles en este equipo (la red profunda exige PyTorch instalado)."""
+    from app.modules.neurotraining import deepnet, trainer
+    return {"algoritmos": {t: list(a) for t, a in trainer.ALGORITHMS.items()}, "pytorch": deepnet.HAS_TORCH}
+
+
 class CampaignIn(BaseModel):
     dominio: str | None = None
     nombre: str
@@ -165,6 +172,7 @@ class CampaignIn(BaseModel):
     divisiones: list[str] = ["aleatorio"]
     n_semillas: int = 3
     ablacion: bool = False
+    parametros: dict[str, dict] = {}   # {algoritmo_de_red: {parametro: valor}}; se valida al crear
 
 
 class CampaignAction(BaseModel):
@@ -196,7 +204,7 @@ def create_campaign(body: CampaignIn, user: User = Depends(research.require_rese
         c = cmp.create(db, user, name=body.nombre, dataset_id=body.dataset_id, task=body.tarea, target=body.objetivo,
                        features=body.variables, space={"algorithms": body.algoritmos, "splits": body.divisiones,
                                                        "n_seeds": body.n_semillas, "ablation": body.ablacion,
-                                                       "domain": body.dominio})
+                                                       "domain": body.dominio, "params": body.parametros})
     except (cmp.CampaignError, ValueError) as exc:
         raise HTTPException(422, str(exc)) from exc
     audit(db, "campana_crear", user_id=user.id, target_type="campaign", target_id=c.id, details={"experimentos": len(c.plan)})

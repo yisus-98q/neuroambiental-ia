@@ -42,6 +42,7 @@ from sklearn.neural_network import MLPClassifier, MLPRegressor
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from app.modules.neurotraining import deepnet
 from app.neurodata.validators import read_csv_rows
 
 MAX_FEATURES = 30
@@ -71,8 +72,11 @@ ALGORITHMS = {
                                                                       early_stopping=True, random_state=s)),
     },
 }
+if deepnet.HAS_TORCH:   # red profunda en PyTorch: opcional, solo se ofrece si está instalada
+    for _task in ("clasificacion", "regresion"):
+        ALGORITHMS[_task]["red_profunda"] = lambda s, _t=_task: deepnet.make_deep(_t, s, {})
 # Filas mínimas por algoritmo: no se usan modelos de más capacidad de la que los datos justifican.
-MIN_ROWS_BY_ALGORITHM = {"hist_gradient_boosting": 200, "mlp": 1000}
+MIN_ROWS_BY_ALGORITHM = {"hist_gradient_boosting": 200, "mlp": 1000, "red_profunda": 1000}
 SPLITS = ("aleatorio", "espacial")
 
 
@@ -172,16 +176,22 @@ def load_dataset(raw: bytes, *, target: str, features: list[str], task: str) -> 
 
 
 def train(ds: Dataset, *, task: str, algorithm: str, test_size: float = 0.25, seed: int = 42,
-          split: str = "aleatorio", blocks: int = 4):
+          split: str = "aleatorio", blocks: int = 4, params: dict | None = None):
     try:
         factory = ALGORITHMS[task][algorithm]
     except KeyError as exc:
         raise TrainingError(f"Combinación no soportada: {task}/{algorithm}") from exc
+    try:
+        params = deepnet.validate_params(algorithm, params)
+    except deepnet.ParamError as exc:
+        raise TrainingError(str(exc)) from exc
+    if params:
+        factory = lambda s: deepnet.make(algorithm, task, s, params)  # noqa: E731
     need = MIN_ROWS_BY_ALGORITHM.get(algorithm, MIN_ROWS)
     if len(ds.y) < need:
         raise TrainingError(f"«{algorithm}» necesita al menos {need} filas para justificar su capacidad "
                             f"(hay {len(ds.y)}): use regresión logística, ridge o random forest.")
-    if algorithm == "mlp":
+    if algorithm in deepnet.NN_ALGORITHMS:
         from app.core import hardware
         if not hardware.detect_profile().training_allowed:
             raise TrainingError("El perfil «ligero» no entrena redes neuronales: hágalo en el equipo principal.")
@@ -190,7 +200,10 @@ def train(ds: Dataset, *, task: str, algorithm: str, test_size: float = 0.25, se
     if split == "espacial" and ds.coords is None:
         raise TrainingError("La división espacial necesita columnas de latitud y longitud válidas en el CSV.")
     try:
-        return _train(ds, lambda: factory(seed), task, test_size, seed, split, blocks, algorithm)
+        fitted, metrics = _train(ds, lambda: factory(seed), task, test_size, seed, split, blocks, algorithm)
+        if params:
+            metrics["parametros_red"] = params   # lo que se pidió, para reproducir
+        return fitted, metrics
     except (ValueError, IndexError) as exc:  # casos borde de scikit-learn → error claro (422), no 500
         raise TrainingError(f"No se pudo entrenar/evaluar con estos datos: {exc}") from exc
 
@@ -233,7 +246,7 @@ def _train(ds: Dataset, factory, task: str, test_size: float, seed: int = 42, sp
                       "numpy": np.__version__},
         "warnings": [],
     }
-    if algorithm == "mlp":
+    if algorithm in deepnet.NN_ALGORITHMS:
         metrics["warnings"].append("Red neuronal (MLP): con pocos datos suele igualar o empeorar a modelos simples; "
                                    "compárela siempre con la regresión logística en los mismos datos.")
     if ds.geo_columns:

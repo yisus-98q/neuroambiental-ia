@@ -23,7 +23,7 @@ from app.core import hardware, jobs
 from app.database.session import SessionLocal
 from app.models import Run, User
 from app.models.campaign import ExperimentCampaign
-from app.modules.neurotraining import trainer
+from app.modules.neurotraining import deepnet, trainer
 from app.modules.neurotraining.service import _csv_record
 from app.neurodata.service import absolute_path
 
@@ -44,6 +44,10 @@ def expand(task: str, features: list[str], space: dict) -> list[dict]:
     algos = [a for a in space.get("algorithms", []) if a in trainer.ALGORITHMS.get(task, {})]
     if not algos:
         raise CampaignError(f"Indique al menos un algoritmo válido para {task}: {', '.join(trainer.ALGORITHMS.get(task, {}))}.")
+    try:   # parámetros de red por algoritmo: fijos para todos los experimentos de esa red
+        nn_params = {a: deepnet.validate_params(a, pr) for a, pr in (space.get("params") or {}).items() if a in algos}
+    except deepnet.ParamError as exc:
+        raise CampaignError(str(exc)) from exc
     splits = [s for s in space.get("splits", ["aleatorio"]) if s in trainer.SPLITS] or ["aleatorio"]
     seeds = space.get("seeds") or list(range(1, int(space.get("n_seeds", 3)) + 1))
     seeds = sorted({int(s) for s in seeds})
@@ -56,8 +60,11 @@ def expand(task: str, features: list[str], space: dict) -> list[dict]:
         if key in seen:
             continue
         seen.add(key)
-        plan.append({"algorithm": algo, "split": split, "features": fs, "seed": seed,
-                     "ablation_drop": None if len(fs) == len(features) else next(f for f in features if f not in fs)})
+        item = {"algorithm": algo, "split": split, "features": fs, "seed": seed,
+                "ablation_drop": None if len(fs) == len(features) else next(f for f in features if f not in fs)}
+        if nn_params.get(algo):
+            item["params"] = nn_params[algo]
+        plan.append(item)
     if len(plan) > MAX_EXPERIMENTS:
         raise CampaignError(f"El espacio genera {len(plan)} experimentos; el máximo por campaña es {MAX_EXPERIMENTS}.")
     return plan
@@ -100,7 +107,7 @@ def check_can_start(c: ExperimentCampaign) -> str:
     if pending > limit:
         raise CampaignError(f"El perfil «{prof.name}» admite como máximo {limit} experimentos por inicio y quedan "
                             f"{pending}. Ejecute la campaña en el equipo principal (perfil potente: hasta 1.000).")
-    if not prof.training_allowed and any(p["algorithm"] == "mlp" for p in c.plan[c.next_index:]):
+    if not prof.training_allowed and any(p["algorithm"] in deepnet.NN_ALGORITHMS for p in c.plan[c.next_index:]):
         raise CampaignError("El perfil «ligero» no entrena redes neuronales (mlp): ejecútela en el equipo principal.")
     return prof.name
 
@@ -142,7 +149,7 @@ def run_one(db: Session, c: ExperimentCampaign, cache: dict) -> None:
                 cache[key] = trainer.load_dataset(absolute_path(rec).read_bytes(), target=c.target,
                                                   features=cfg["features"], task=c.task)
             fitted, metrics = trainer.train(cache[key], task=c.task, algorithm=cfg["algorithm"], seed=cfg["seed"],
-                                            split=cfg["split"])
+                                            split=cfg["split"], params=cfg.get("params"))
             del fitted
         run.status, run.result_summary = "ok", {"metrics": {k: v for k, v in metrics.items()
                                                             if isinstance(v, (int, float)) and not isinstance(v, bool)},
