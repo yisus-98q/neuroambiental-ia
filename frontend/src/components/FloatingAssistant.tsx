@@ -3,6 +3,8 @@ import { activeContext } from "../services/activeContext";
 import { post } from "../services/api";
 import { loadResearch } from "../services/research";
 import { Icon } from "./Icon";
+import { AssistantSphere } from "./assistant/AssistantSphere";
+import { cssFallbackState, deriveSphereState, OUTCOME_MS, STATE_LABEL as SPHERE_LABEL, type Outcome } from "./assistant/sphereStates";
 import { VoiceSphere } from "./VoiceSphere";
 
 /* Asistente flotante NEUROVOICE IA (Fase 5 de NEUROAMBIENTAL IA 2.0).
@@ -35,8 +37,6 @@ const LANGS = [
   { code: "ay", label: "Aimara (sin voz disponible)", ok: false },
 ];
 type State = "inactivo" | "escuchando" | "procesando" | "respondiendo" | "confirmar";
-const STATE_LABEL: Record<State, string> = { inactivo: "Listo", escuchando: "Escuchando…", procesando: "Interpretando y ejecutando…",
-  respondiendo: "Respondiendo…", confirmar: "Esperando su confirmación" };
 interface Step { n: number; texto: string; herramienta: string; estado: string; confianza: number; respuesta: string | null; delegado?: boolean }
 interface AgentOut { estado: string; reply: string; pasos: Step[]; accion: { tipo: string; ruta?: string } | null;
   pendiente?: { id: string; herramienta: string }; ok?: boolean; conversation_id?: string }
@@ -66,6 +66,16 @@ export function FloatingAssistant({ route }: { route: string }) {
   const [convId, setConvId] = useState<string | null>(null);   // el servidor guarda la conversación y recuerda los últimos mensajes
   const [always, setAlways] = useState(() => { try { return sessionStorage.getItem("neurovoice_always") === "si"; } catch { return false; } });
   const [awake, setAwake] = useState(false);
+  const [view, setView] = useState<"esfera" | "panel">("esfera");    // esfera central (por defecto) o panel con historial
+  const [executing, setExecuting] = useState(false);                  // una acción confirmada se está ejecutando en el servidor
+  const [waitingSince, setWaitingSince] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [outcome, setOutcome] = useState<Outcome>(null);
+  const [stageSize, setStageSize] = useState(() => Math.round(Math.min(250, window.innerWidth * 0.6, window.innerHeight * 0.36)));
+  const outcomeTimer = useRef<number | undefined>(undefined);
+  const okPendingRef = useRef(false);
+  const reqRef = useRef(0);                                           // la respuesta de una solicitud interrumpida se descarta
+  const levelRef = useRef(0);                                         // nivel de sonido real (0-1) para la esfera
   const contRef = useRef<Rec | null>(null);
   const startRef = useRef<(() => void) | null>(null);
   const speakingRef = useRef(false);
@@ -84,17 +94,58 @@ export function FloatingAssistant({ route }: { route: string }) {
   const ctx = moduleFromRoute(route);
   const langOk = LANGS.find((l) => l.code === lang)?.ok ?? false;
 
-  useEffect(() => () => { recRef.current?.abort(); if (tts) window.speechSynthesis.cancel(); }, [tts]);
+  const waitingMs = state === "procesando" && waitingSince ? now - waitingSince : 0;
+  const sphere = deriveSphereState({ phase: state, executing, waitingMs, outcome });
+  const busy = state === "procesando" || state === "respondiendo" || state === "escuchando";
+  const flash = (o: Exclude<Outcome, null>) => {
+    window.clearTimeout(outcomeTimer.current); setOutcome(o);
+    outcomeTimer.current = window.setTimeout(() => setOutcome(null), OUTCOME_MS[o]);
+  };
+  const finishOk = () => { if (okPendingRef.current) { okPendingRef.current = false; flash("ok"); } };
+
+  useEffect(() => () => { recRef.current?.abort(); window.clearTimeout(outcomeTimer.current); if (tts) window.speechSynthesis.cancel(); }, [tts]);
+  useEffect(() => {   // reloj solo mientras se espera al servidor: distingue "interpretando" de "consultando modelos"
+    if (state !== "procesando") return;
+    const id = window.setInterval(() => setNow(Date.now()), 300);
+    return () => window.clearInterval(id);
+  }, [state]);
+  useEffect(() => {   // al hablar: cada palabra da un pulso (onboundary) que decae aqui
+    if (state !== "respondiendo") return;
+    const id = window.setInterval(() => { levelRef.current *= 0.8; }, 60);
+    return () => { window.clearInterval(id); levelRef.current = 0; };
+  }, [state]);
+  useEffect(() => {   // al escuchar: nivel real del microfono (solo con consentimiento; sin permiso la esfera sigue sin nivel)
+    if (!consent || (state !== "escuchando" && !awake) || !navigator.mediaDevices?.getUserMedia) return;
+    let stop = false, ac: AudioContext | null = null, stream: MediaStream | null = null, timer = 0;
+    navigator.mediaDevices.getUserMedia({ audio: true }).then((st) => {
+      if (stop) { st.getTracks().forEach((t) => t.stop()); return; }
+      stream = st; ac = new AudioContext();
+      const an = ac.createAnalyser(); an.fftSize = 256; ac.createMediaStreamSource(st).connect(an);
+      const buf = new Uint8Array(an.fftSize);
+      timer = window.setInterval(() => {
+        an.getByteTimeDomainData(buf); let sum = 0;
+        for (const v of buf) sum += ((v - 128) / 128) ** 2;
+        levelRef.current = Math.min(1, Math.sqrt(sum / buf.length) * 6);
+      }, 50);
+    }).catch(() => { /* sin permiso o sin microfono */ });
+    return () => { stop = true; window.clearInterval(timer); stream?.getTracks().forEach((t) => t.stop()); void ac?.close(); levelRef.current = 0; };
+  }, [consent, state, awake]);
+  useEffect(() => {   // tamano de la esfera central segun la pantalla
+    const on = () => setStageSize(Math.round(Math.min(250, window.innerWidth * 0.6, window.innerHeight * 0.36)));
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
   useEffect(() => { bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight }); }, [msgs, state]);
 
   function speak(content: string, after: State = "inactivo") {
-    if (!tts || !voiceOn || !langOk) { setState(after); return; }
+    if (!tts || !voiceOn || !langOk) { setState(after); finishOk(); return; }
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(content);
     u.lang = lang; u.volume = volume;
+    u.onboundary = () => { levelRef.current = 1; };
     speakingRef.current = true;
     contRef.current?.abort();                     // no escucharse a sí mismo
-    const done = () => { speakingRef.current = false; setState(after); startRef.current?.(); };
+    const done = () => { speakingRef.current = false; setState(after); finishOk(); startRef.current?.(); };
     u.onend = done; u.onerror = done;
     setState("respondiendo");
     window.speechSynthesis.speak(u);
@@ -102,6 +153,9 @@ export function FloatingAssistant({ route }: { route: string }) {
 
   function handle(r: AgentOut) {
     if (r.conversation_id) setConvId(r.conversation_id);
+    if (r.estado === "CANCELLED") flash("interrumpido");
+    else if (r.estado === "FAILED" || r.ok === false) flash("error");
+    else if (!r.pendiente) okPendingRef.current = true;     // "completado" se muestra cuando termina de hablar
     setMsgs((m) => [...m, { role: "asistente", content: r.reply, pasos: r.pasos, estado: r.estado }]);
     if (r.accion?.tipo === "navegar" && r.accion.ruta) window.location.hash = `#${r.accion.ruta}`;
     if (r.pasos?.some((p) => p.herramienta === "modo_investigacion" && p.estado === "COMPLETED")) void loadResearch(true);
@@ -111,26 +165,44 @@ export function FloatingAssistant({ route }: { route: string }) {
 
   async function decide(accept: boolean) {
     if (!pending) return;
-    const id = pending;
-    setPending(null); setState("procesando"); setError(null);
+    const id = pending, req = ++reqRef.current;
+    setPending(null); setState("procesando"); setWaitingSince(Date.now()); setExecuting(accept); setError(null);
     setMsgs((m) => [...m, { role: "usuario", content: accept ? "Confirmo" : "Cancelar" }]);
-    try { handle(await post<AgentOut>("/api/neurovoice/agent/confirm", { id, aceptar: accept })); }
-    catch (e) { setError((e as Error).message); setState("inactivo"); }
+    try {
+      const r = await post<AgentOut>("/api/neurovoice/agent/confirm", { id, aceptar: accept });
+      if (req === reqRef.current) handle(r);
+    } catch (e) {
+      if (req === reqRef.current) { setError((e as Error).message); setState("inactivo"); flash("error"); }
+    } finally { if (req === reqRef.current) setExecuting(false); }
+  }
+
+  /** Corta lo que este pasando: voz, escucha y espera. La respuesta que llegue despues se descarta. */
+  function interrupt() {
+    reqRef.current++;
+    okPendingRef.current = false;
+    if (tts) window.speechSynthesis.cancel();
+    speakingRef.current = false; recRef.current?.abort();
+    setExecuting(false); setState("inactivo"); flash("interrumpido");
+    startRef.current?.();
   }
 
   async function ask(message: string) {
     if (!message.trim()) return;
     if (pending && YES.test(message.trim())) { setText(""); return decide(true); }
     if (pending && NO.test(message.trim())) { setText(""); return decide(false); }
-    setError(null); setMsgs((m) => [...m, { role: "usuario", content: message }]); setText(""); setState("procesando"); setPending(null);
+    const req = ++reqRef.current;
+    setError(null); setMsgs((m) => [...m, { role: "usuario", content: message }]); setText(""); setState("procesando");
+    setWaitingSince(Date.now()); setExecuting(false); setPending(null);
     try {
-      handle(await post<AgentOut>("/api/neurovoice/agent",
+      const r = await post<AgentOut>("/api/neurovoice/agent",
         { message, context_module: ctx, conversation_id: convId ?? undefined,
-          context_ref: ctx === "simulator" ? activeContext.get() ?? undefined : undefined }));
+          context_ref: ctx === "simulator" ? activeContext.get() ?? undefined : undefined });
+      if (req === reqRef.current) handle(r);
     } catch (e) {
+      if (req !== reqRef.current) return;
       const msg = (e as Error).message;
       if (/Conversación no encontrada/i.test(msg)) setConvId(null);   // caducó o no es suya: la próxima orden abre otra
-      setError(msg); setState("inactivo");
+      setError(msg); setState("inactivo"); flash("error");
     }
   }
 
@@ -191,24 +263,73 @@ export function FloatingAssistant({ route }: { route: string }) {
   }
 
   const submit = (e: FormEvent) => { e.preventDefault(); ask(text); };
+  const lastBot = [...msgs].reverse().find((m) => m.role === "asistente");
+  /** Clic o teclado sobre la esfera: hablar, dejar de hablar o interrumpir segun lo que este pasando. */
+  function onSphere() {
+    if (state === "inactivo") listen();
+    else if (state === "escuchando") recRef.current?.stop();
+    else interrupt();
+  }
 
   return (
     <>
-      {open && (
+      {open && view === "esfera" && (
+        <div className="assistant-stage" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+          <section className="stage-card" role="dialog" aria-label="Asistente NEUROVOICE IA">
+            <div className="stage-top">
+              <strong style={{ color: "var(--text-strong)" }}>NEUROVOICE IA</strong>
+              <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+                <button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={() => setView("panel")}
+                  title="Abre el historial completo de la conversación">Expandir</button>
+                <button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={() => setOpen(false)}
+                  title="Se reduce al botón; lo que esté en curso continúa">Minimizar</button>
+                <button className="btn btn-ghost btn-icon" onClick={() => { if (busy) interrupt(); setOpen(false); }}
+                  aria-label="Cerrar asistente" title="Cierra y detiene lo que esté en curso"><Icon name="close" /></button>
+              </div>
+            </div>
+            <AssistantSphere state={sphere} size={stageSize} levelRef={levelRef} onActivate={onSphere}
+              title="Esfera del asistente (clic o Enter: hablar o interrumpir)" />
+            <div className="stage-status" aria-live="polite">{SPHERE_LABEL[sphere]}{ctx ? ` · contexto: ${ctx}` : ""}</div>
+            {lastBot && <div className="stage-reply">{lastBot.content}</div>}
+            {pending && (
+              <div className="agent-confirm" role="group" aria-label="Confirmar acción">
+                <button className="btn" onClick={() => decide(true)}>Confirmar</button>
+                <button className="btn btn-ghost" onClick={() => decide(false)}>Cancelar</button>
+                <span className="small muted">o diga «sí» / «no»</span>
+              </div>
+            )}
+            {error && <p className="error" style={{ margin: 0 }}>{error}</p>}
+            <form className="row" onSubmit={submit} style={{ flexWrap: "nowrap", width: "100%" }}>
+              <input aria-label="Escriba su consulta" value={text} onChange={(e) => setText(e.target.value)} placeholder="Escriba su consulta…" style={{ flex: 1, minWidth: 0 }} />
+              <button className="btn btn-icon" disabled={!text.trim() || state === "procesando"} aria-label="Enviar"><Icon name="send" /></button>
+              <button type="button" className="btn btn-icon btn-green" onClick={listen} disabled={!Ctor || !consent || !langOk || state !== "inactivo" || always}
+                aria-label="Hablar" data-tip={!Ctor ? "Su navegador no tiene reconocimiento de voz" : !consent ? "Primero autorice el micrófono" : "Hablar"}><Icon name="mic" /></button>
+              {busy && <button type="button" className="btn btn-ghost" onClick={interrupt} title="Detiene la voz, la escucha o la espera">Detener</button>}
+            </form>
+            {!consent && Ctor && (
+              <div className="notice notice-info small">El reconocimiento de voz del navegador envía el audio a Google. ¿Lo autoriza para esta sesión?
+                {" "}<button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={giveConsent}>Autorizar micrófono</button></div>
+            )}
+          </section>
+        </div>
+      )}
+      {open && view === "panel" && (
         <section className="assistant-panel" role="dialog" aria-label="Asistente NEUROVOICE IA">
           <div className="assistant-head">
             <div className="assistant-head-title">
-              <VoiceSphere state={state} size={38} />
+              <AssistantSphere state={sphere} size={46} levelRef={levelRef} />
               <div>
               <strong style={{ color: "var(--text-strong)" }}>NEUROVOICE IA</strong>
               <div className="assistant-state" aria-live="polite">
                 {state === "escuchando" || state === "respondiendo" ? <span className="wave" aria-hidden><i /><i /><i /><i /><i /></span>
                   : state === "procesando" ? <span className="spinner" aria-hidden /> : <span className="pulse-dot" aria-hidden />}
-                {STATE_LABEL[state]}{ctx ? ` · contexto: ${ctx}` : ""}
+                {SPHERE_LABEL[sphere]}{ctx ? ` · contexto: ${ctx}` : ""}
               </div>
               </div>
             </div>
             <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+              {busy && <button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={interrupt} title="Detiene la voz, la escucha o la espera">Detener</button>}
+              <button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={() => setView("esfera")} title="Vuelve a la esfera central">Esfera</button>
               {msgs.length > 0 && <button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={() => { setMsgs([]); setConvId(null); setPending(null); setError(null); }}
                 title="Empieza una conversación nueva: el asistente olvida lo anterior de esta charla (no borra la memoria de proyecto)">Nueva</button>}
               <button className="btn btn-ghost btn-icon" onClick={() => setOpen(false)} aria-label="Cerrar asistente"><Icon name="close" /></button>
@@ -279,7 +400,7 @@ export function FloatingAssistant({ route }: { route: string }) {
         title={always ? "Escucha activa: diga «NEURO, …»" : undefined}
         onClick={() => setOpen((o) => !o)}
         aria-label={open ? "Cerrar asistente NEUROVOICE" : "Abrir asistente NEUROVOICE"} aria-expanded={open}>
-        <span className="voice-orb">{open ? <Icon name="close" /> : <VoiceSphere state={state} size={40} />}</span>
+        <span className="voice-orb">{open ? <Icon name="close" /> : <VoiceSphere state={cssFallbackState(sphere)} size={40} />}</span>
         <span className={`voice-wave${state === "escuchando" || state === "respondiendo" ? " live" : ""}`} aria-hidden>
           <i /><i /><i /><i /><i /><i /><i /><i /><i />
         </span>
