@@ -3,6 +3,7 @@ import { activeContext } from "../services/activeContext";
 import { post } from "../services/api";
 import { loadResearch } from "../services/research";
 import { Icon } from "./Icon";
+import { VoiceSphere } from "./VoiceSphere";
 
 /* Asistente flotante NEUROVOICE IA (Fase 5 de NEUROAMBIENTAL IA 2.0).
    - Responde con DATOS REALES del servidor (/api/neurovoice/chat); nunca genera cifras en el navegador.
@@ -38,7 +39,7 @@ const STATE_LABEL: Record<State, string> = { inactivo: "Listo", escuchando: "Esc
   respondiendo: "Respondiendo…", confirmar: "Esperando su confirmación" };
 interface Step { n: number; texto: string; herramienta: string; estado: string; confianza: number; respuesta: string | null; delegado?: boolean }
 interface AgentOut { estado: string; reply: string; pasos: Step[]; accion: { tipo: string; ruta?: string } | null;
-  pendiente?: { id: string; herramienta: string }; ok?: boolean }
+  pendiente?: { id: string; herramienta: string }; ok?: boolean; conversation_id?: string }
 interface Msg { role: "usuario" | "asistente"; content: string; pasos?: Step[]; estado?: string }
 const STEP_LABEL: Record<string, string> = { COMPLETED: "hecho", FAILED: "falló", DENIED: "sin permiso", WAITING_CONFIRMATION: "confirmar",
   WAITING: "en espera", CANCELLED: "cancelado", PLANNED: "planificado", EXECUTING: "ejecutando" };
@@ -62,6 +63,7 @@ export function FloatingAssistant({ route }: { route: string }) {
   const [state, setState] = useState<State>("inactivo");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const [convId, setConvId] = useState<string | null>(null);   // el servidor guarda la conversación y recuerda los últimos mensajes
   const [always, setAlways] = useState(() => { try { return sessionStorage.getItem("neurovoice_always") === "si"; } catch { return false; } });
   const [awake, setAwake] = useState(false);
   const contRef = useRef<Rec | null>(null);
@@ -99,6 +101,7 @@ export function FloatingAssistant({ route }: { route: string }) {
   }
 
   function handle(r: AgentOut) {
+    if (r.conversation_id) setConvId(r.conversation_id);
     setMsgs((m) => [...m, { role: "asistente", content: r.reply, pasos: r.pasos, estado: r.estado }]);
     if (r.accion?.tipo === "navegar" && r.accion.ruta) window.location.hash = `#${r.accion.ruta}`;
     if (r.pasos?.some((p) => p.herramienta === "modo_investigacion" && p.estado === "COMPLETED")) void loadResearch(true);
@@ -122,8 +125,13 @@ export function FloatingAssistant({ route }: { route: string }) {
     setError(null); setMsgs((m) => [...m, { role: "usuario", content: message }]); setText(""); setState("procesando"); setPending(null);
     try {
       handle(await post<AgentOut>("/api/neurovoice/agent",
-        { message, context_module: ctx, context_ref: ctx === "simulator" ? activeContext.get() ?? undefined : undefined }));
-    } catch (e) { setError((e as Error).message); setState("inactivo"); }
+        { message, context_module: ctx, conversation_id: convId ?? undefined,
+          context_ref: ctx === "simulator" ? activeContext.get() ?? undefined : undefined }));
+    } catch (e) {
+      const msg = (e as Error).message;
+      if (/Conversación no encontrada/i.test(msg)) setConvId(null);   // caducó o no es suya: la próxima orden abre otra
+      setError(msg); setState("inactivo");
+    }
   }
 
   // Lo que oye la escucha continua: solo actúa con la palabra de activación (o tras decirla, o para confirmar).
@@ -189,15 +197,22 @@ export function FloatingAssistant({ route }: { route: string }) {
       {open && (
         <section className="assistant-panel" role="dialog" aria-label="Asistente NEUROVOICE IA">
           <div className="assistant-head">
-            <div>
+            <div className="assistant-head-title">
+              <VoiceSphere state={state} size={38} />
+              <div>
               <strong style={{ color: "var(--text-strong)" }}>NEUROVOICE IA</strong>
               <div className="assistant-state" aria-live="polite">
                 {state === "escuchando" || state === "respondiendo" ? <span className="wave" aria-hidden><i /><i /><i /><i /><i /></span>
                   : state === "procesando" ? <span className="spinner" aria-hidden /> : <span className="pulse-dot" aria-hidden />}
                 {STATE_LABEL[state]}{ctx ? ` · contexto: ${ctx}` : ""}
               </div>
+              </div>
             </div>
-            <button className="btn btn-ghost btn-icon" onClick={() => setOpen(false)} aria-label="Cerrar asistente"><Icon name="close" /></button>
+            <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+              {msgs.length > 0 && <button className="btn btn-ghost" style={{ padding: "3px 10px" }} onClick={() => { setMsgs([]); setConvId(null); setPending(null); setError(null); }}
+                title="Empieza una conversación nueva: el asistente olvida lo anterior de esta charla (no borra la memoria de proyecto)">Nueva</button>}
+              <button className="btn btn-ghost btn-icon" onClick={() => setOpen(false)} aria-label="Cerrar asistente"><Icon name="close" /></button>
+            </div>
           </div>
           <div className="assistant-body" ref={bodyRef}>
             {msgs.length === 0 && (
@@ -264,7 +279,7 @@ export function FloatingAssistant({ route }: { route: string }) {
         title={always ? "Escucha activa: diga «NEURO, …»" : undefined}
         onClick={() => setOpen((o) => !o)}
         aria-label={open ? "Cerrar asistente NEUROVOICE" : "Abrir asistente NEUROVOICE"} aria-expanded={open}>
-        <span className="voice-orb"><Icon name={open ? "close" : "mic"} /></span>
+        <span className="voice-orb">{open ? <Icon name="close" /> : <VoiceSphere state={state} size={40} />}</span>
         <span className={`voice-wave${state === "escuchando" || state === "respondiendo" ? " live" : ""}`} aria-hidden>
           <i /><i /><i /><i /><i /><i /><i /><i /><i />
         </span>
