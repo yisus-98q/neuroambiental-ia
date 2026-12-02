@@ -169,6 +169,7 @@ export function FloatingAssistant({ route }: { route: string }) {
     if (r.accion?.tipo === "navegar" && r.accion.ruta) {
       if (r.accion.ruta === "/neurosim") { try { sessionStorage.setItem("neurosim_autoload", "1"); } catch { /* opcional */ } }
       window.location.hash = `#${r.accion.ruta}`;
+      setOpen(false);          // se minimiza para dejar ver lo que se abrió; la respuesta se sigue diciendo y el historial se conserva
     }
     if (r.pasos?.some((p) => p.herramienta === "modo_investigacion" && p.estado === "COMPLETED")) void loadResearch(true);
     setPending(r.pendiente?.id ?? null);

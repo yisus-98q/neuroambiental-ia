@@ -137,17 +137,18 @@ export function NeurosimLab() {
       else { pendingLoad.current = r; setMode("escenarios"); setN(Number(p.n)); setSeed(Number(p.semilla)); }
     } catch (e) { setError((e as Error).message); }
   }
-  useEffect(() => {                                                    // el asistente nos trajo aquí tras ejecutar una simulación
+  useEffect(() => {   // el asistente nos trajo aquí: esperar a la configuración por defecto para no pisar lo que cargamos
+    if (!cfg.data) return;
     let flag = false;
     try { flag = sessionStorage.getItem("neurosim_autoload") === "1"; sessionStorage.removeItem("neurosim_autoload"); } catch { /* opcional */ }
     if (flag) void loadFromAssistant();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cfg.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {                                     // reloj de la animación (duración base: 10 s)
     if (!playing) return;
     let last = performance.now();
     const tick = (now: number) => {
-      const dt = (now - last) / 1000; last = now;
+      const dt = Math.max(0, (now - last) / 1000); last = now;   // el primer fotograma puede traer una marca anterior a `last`: dt nunca es negativo
       setFrame((f) => { const nf = f + (dt * speed) / 10; if (nf >= 1) { setPlaying(false); return 1; } return nf; });
       raf.current = requestAnimationFrame(tick);
     };
@@ -161,7 +162,7 @@ export function NeurosimLab() {
   const water = useMemo(() => {
     if (!frames || !hmax || view === "estabilidad") return null;
     if (view === "maximo") return Float32Array.from(hmax, (v) => v / 100);
-    const tf = frame * (frames.length - 1), k = Math.min(Math.floor(tf), frames.length - 2), a = tf - k;
+    const tf = Math.min(1, Math.max(0, frame)) * (frames.length - 1), k = Math.max(0, Math.min(Math.floor(tf), frames.length - 2)), a = tf - k;
     const f0 = frames[k], f1 = frames[k + 1], out = new Float32Array(f0.length);
     for (let i = 0; i < f0.length; i++) out[i] = (f0[i] + (f1[i] - f0[i]) * a) / 100;
     return out;

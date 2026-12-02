@@ -144,6 +144,10 @@ Plan completo (fases B–I, 14 herramientas, riesgos y pruebas) en la nota de Ob
   NEUROSIM tiene el botón «Cargar la simulación del asistente» (también se carga solo al llegar desde el asistente).
   Honestidad: el territorio es un valle SINTÉTICO; no hay territorio real ni coordenadas todavía (fase G).
   Pruebas: `tests/backend/test_territorial.py` (7). Suite completa: **337 OK, 1 omitida**.
+  Verificado de extremo a extremo en Chrome (BD de prueba): «simula un aluvión con 8 viviendas» → pregunta/prepara →
+  «sí, hazlo» → ejecuta el motor real → el asistente se minimiza y NEUROSIM carga el resultado A/B/C en 3D con el
+  formulario coincidente. Se corrigió un fallo PREVIO de NeurosimLab: el reloj de la animación podía dar `dt` negativo en
+  el primer fotograma y `frames[-1]` rompía la página (pantalla en blanco); ahora `dt ≥ 0` y el índice está acotado.
   Faltan de las 14 herramientas: explain_platform, explain_module, get_coordinates, get_territory_data,
   get_risk_assessment, get_prevention_measures, generate_technical_report, export_simulation.
 - [ ] F — Explicaciones desde `docs/` · [ ] G — Geoespacial, matriz de riesgo, informes · [ ] H — Interfaces STT/TTS y
