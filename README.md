@@ -162,3 +162,7 @@ Arquitectura de integración avanzada (la mayor parte es diseño pendiente; cada
 - [docs/INTEGRACION_NEUROCORE.md](docs/INTEGRACION_NEUROCORE.md): registro de los 15 módulos.
 - [docs/PLAN_DE_VALIDACION.md](docs/PLAN_DE_VALIDACION.md): verificación y validación.
 - [docs/MANUAL_DE_INSTALACION.md](docs/MANUAL_DE_INSTALACION.md): instalación y solución de problemas.
+
+## Licencia
+
+Apache License 2.0: ver [LICENSE](LICENSE).
