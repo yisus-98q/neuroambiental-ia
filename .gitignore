@@ -26,3 +26,6 @@ _tmp_*.py
 
 # Marca local del .bat cuando se omite Supabase
 .sin_supabase
+
+# Entregables del proyecto final: se publican como adjuntos de una Release, no en el código
+entregables/
