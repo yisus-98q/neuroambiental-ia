@@ -156,3 +156,11 @@ def test_provider_is_local_and_external_not_used(client, reader_h):
     assert p["activo"] == "local"
     ext = [x for x in p["proveedores"] if x["kind"] == "externo"]
     assert ext and not any(x["active"] for x in ext)
+
+
+def test_presentarse_intent_and_reply():
+    from app.modules.neurovoice import agent
+    for frase in ("preséntate", "NEURO, preséntate ante el jurado", "¿quién eres?"):
+        assert agent.NET.predict(frase)[0] == "presentarse"
+    assert agent.NET.predict("hola")[0] == "saludo"
+    assert "Jesús Ramírez Valverde" in agent._presentarse(None, None, {}).reply

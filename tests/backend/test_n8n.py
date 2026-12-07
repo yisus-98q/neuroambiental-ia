@@ -55,7 +55,9 @@ def test_registry_listing_and_permissions(client, analyst_h, reader_h):
     assert r["pasos"][0]["herramienta"] == "n8n_listar" and "neuro-prueba" in r["reply"]
 
 
-def test_unknown_and_inactive_workflows_are_never_run(client, analyst_h, no_n8n):
+def test_unknown_and_inactive_workflows_are_never_run(client, analyst_h, no_n8n, monkeypatch):
+    base = engine.registry()  # el registro real puede tener workflows activos: se fuerza inactivo
+    monkeypatch.setattr(engine, "registry", lambda: [engine.Workflow(**{**w.__dict__, "activo": False}) for w in base])
     assert client.post("/api/automation/execute", headers=analyst_h, json={"workflow_id": "borrar-todo"}).status_code == 404
     r = client.post("/api/automation/execute", headers=analyst_h, json={"workflow_id": "neuro-prueba", "parametros": {"mensaje": "x"}})
     assert r.status_code == 409 and "no activo" in r.json()["detail"]
@@ -94,3 +96,11 @@ def test_events_require_signature_and_are_idempotent(client, analyst_h, monkeypa
 def test_client_never_leaks_key():
     c = n8n.N8nClient(n8n.N8nConfig("https://n8n.example.org", "clave-api-secreta", SECRET, 10))
     assert "clave-api-secreta" not in repr(c) and "clave-api-secreta" not in c._clean("error clave-api-secreta")
+
+
+def test_status_without_api_key_is_not_reported_as_down(monkeypatch):
+    from app.modules.neurovoice import agent
+    monkeypatch.setattr(engine, "status", lambda: {"configurado": True, "conectado": False, "clave_api": False,
+                                                   "workflows_registrados": 2, "workflows_activos": 2, "error": "Falta N8N_API_KEY"})
+    msg = agent._n8n_estado(None, None, {}).reply
+    assert "puedo ejecutar sus 2 workflows" in msg and "no responde" not in msg

@@ -220,7 +220,22 @@ def _saludo(db: Session, user: User, a: dict) -> Result:
     return Result(f"Hola, {user.full_name or user.username}. Soy NEUROVOICE. ¿Qué necesita? Puede decir «ayuda» para ver lo que sé hacer.")
 
 
+PRESENTACION = (
+    "Hola, soy NEURO, la inteligencia artificial de NEUROAMBIENTAL IA, el proyecto final de Jesús Ramírez Valverde. "
+    "Ayudo a analizar el territorio de Huaraz y del Callejón de Huaylas: puedo abrir el mapa y el laboratorio 3D, "
+    "preparar simulaciones de caída de rocas, consultar los datos y los experimentos, y ejecutar automatizaciones en n8n. "
+    "Entiendo órdenes en español y pido confirmación antes de cambiar algo. Funciono en esta computadora. "
+    "Y trabajo con honestidad científica: mis simulaciones son escenarios hipotéticos, no predicciones.")
+
+
+def _presentarse(db: Session, user: User, a: dict) -> Result:
+    return Result(PRESENTACION)
+
+
 TOOLS: dict[str, Tool] = {t.key: t for t in [
+    Tool("presentarse", "Presentarse", [
+        "presentate", "quien eres", "que eres", "presentate ante el jurado", "presentate por favor",
+        "dinos quien eres", "como te llamas", "cuentanos que haces"], run=_presentarse),
     Tool("navegar", "Abrir una sección de la plataforma", [
         "abre el mapa", "llevame al mapa territorial", "muestrame el mapa", "ve a alertas", "abre el centro de alertas",
         "quiero ver los datos", "abre neurodata", "ir al laboratorio", "abre neuro lab", "abre el simulador",
@@ -458,6 +473,10 @@ def _n8n_estado(db: Session, user: User, a: dict) -> Result:
     if not st["configurado"]:
         return Result("n8n no está configurado (N8N_URL en el .env del backend). NEURO sigue funcionando con sus "
                       f"herramientas internas. Hay {st['workflows_registrados']} workflows registrados, ninguno ejecutable sin n8n.")
+    if not st["conectado"] and not st["clave_api"]:
+        # sin clave API no se puede consultar n8n, pero los workflows se ejecutan igual por webhook
+        return Result(f"n8n está configurado: puedo ejecutar sus {st['workflows_activos']} workflows activos. Sin clave de API "
+                      "no puedo consultar su estado interno.", data=st)
     if not st["conectado"]:
         return Result(f"n8n está configurado pero no responde: {st['error']}", data=st)
     return Result(f"n8n está conectado. Workflows registrados: {st['workflows_registrados']}, activos: {st['workflows_activos']}.", data=st)
@@ -491,7 +510,9 @@ def _n8n_ejecutar(db: Session, user: User, a: dict) -> Result:
               details={"motivo": str(exc)[:200], "via": "neurovoice"})
         return Result(str(exc))
     audit(db, "n8n_ejecutar", user_id=user.id, target_type="workflow", target_id=w.id, details={"http": r["http"], "via": "neurovoice"})
-    return Result(f"Workflow «{w.nombre}» ejecutado en n8n (HTTP {r['http']}).", data=r)
+    resp = r.get("respuesta") if isinstance(r.get("respuesta"), dict) else {}
+    detalle = f" n8n responde: «{resp['eco']}»." if resp.get("eco") else (" n8n confirmó la recepción." if resp.get("ok") else "")
+    return Result(f"Workflow «{w.nombre}» ejecutado en n8n (HTTP {r['http']}).{detalle}", data=r)
 
 
 TOOLS.update({t.key: t for t in [
