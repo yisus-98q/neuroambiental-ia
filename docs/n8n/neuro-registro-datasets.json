@@ -1,0 +1,51 @@
+{
+  "name": "NEURO · aviso de nuevos datasets",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "neuro-registro-datasets",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook NEURO",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "da8d5ab6-43f6-4b21-a6e9-b9c80d03c32c"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true, \"recibido\": $json.body.parametros.data_record_id } }}",
+        "options": {}
+      },
+      "name": "Responder a NEURO",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook NEURO": {
+      "main": [
+        [
+          {
+            "node": "Responder a NEURO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

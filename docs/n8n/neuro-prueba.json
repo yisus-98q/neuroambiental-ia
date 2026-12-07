@@ -1,0 +1,51 @@
+{
+  "name": "NEURO · prueba (eco)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "neuro-prueba",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook NEURO",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "f8dad951-bd47-400c-aaab-08ef000b0455"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true, \"eco\": $json.body.parametros.mensaje, \"workflow\": $json.body.workflow, \"solicitado_por\": $json.body.solicitado_por } }}",
+        "options": {}
+      },
+      "name": "Responder a NEURO",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook NEURO": {
+      "main": [
+        [
+          {
+            "node": "Responder a NEURO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
